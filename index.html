@@ -195,6 +195,8 @@
   .stage-sub { gap:10px; flex-wrap:wrap; }
   .code-big { font:800 44px/1.1 var(--num); letter-spacing:8px; margin:10px 0 6px; padding:12px 0; border:2px dashed var(--line2); border-radius:14px; background:#fff; }
   #away.hide { display:none; }
+  .homebtn { display:block; width:100%; margin-top:12px; padding:13px; font-size:15px; font-weight:800; border:1.5px solid var(--gold); border-radius:16px; background:rgba(0,0,0,.25); color:var(--gold-l); }
+  .homebtn.sm { display:inline-block; width:auto; margin:0 0 8px; padding:6px 14px; font-size:13px; border-radius:999px; }
   button.lnk { background:none; border:0; padding:6px 0; color:var(--muted); text-decoration:underline; font-size:13px; }
 </style>
 </head>
@@ -790,7 +792,7 @@ function showSetup() {
     <div class="field"><label>베팅 시간</label>
       <div class="seg" id="tb">${RULES.TIME_BET_OPTIONS.map((t) => `<button data-t="${t}" class="${t === T.bet ? 'on' : ''}">${t}초</button>`).join('')}</div></div>
     <button class="primary" id="start">시작</button>
-    <button class="ghost" id="home">메인으로</button>
+    <button class="homebtn" id="home">⌂ 메인으로</button>
   </div>`;
   $('#home').onclick = showMain;
   for (const [sel, key] of [['#ta', 'answer'], ['#tb', 'bet']])
@@ -835,7 +837,7 @@ function showCountdown() {
 // ---------- 공통 ----------
 function header(extra = '', showRound = G.round + 1, ch = G.chips) {
   const pct = (n) => Math.min(100, (n / G.target) * 100);
-  return `<div class="top">
+  return `<button class="homebtn sm" id="gHome">⌂ 메인으로</button><div class="top">
     <div class="score me"><span class="who"><i class="chip me"></i>나</span><b id="sc-${ME}">${ch[ME]}</b><div class="bar"><i id="bar-${ME}" style="width:${pct(ch[ME])}%"></i></div></div>
     <div class="mid-info"><div class="ring" id="ring"><span id="timer" class="timer"></span></div>${G.phase === 'overtime' ? '연장전' : showRound + '라운드'} · 목표 ${G.target}</div>
     <div class="score ai"><span class="who">${oppName()}<i class="chip ai"></i></span><b id="sc-${AI}">${ch[AI]}</b><div class="bar"><i id="bar-${AI}" style="width:${pct(ch[AI])}%"></i></div></div>
@@ -1314,7 +1316,7 @@ function showEnd(line = '') {
       ${line ? `<p>${line}</p>` : ''}
       <p>나 ${G.chips[ME]}개 · ${oppName()} ${G.chips[AI]}개</p>
       <button class="primary" id="again">다시 하기</button>
-      <button class="ghost" id="home">메인으로</button>
+      <button class="homebtn" id="home">⌂ 메인으로</button>
     </div>`;
   $('#again').onclick = showSetup;
   $('#home').onclick = showMain;
@@ -1460,6 +1462,7 @@ class Online {
     try { localStorage.setItem('nq_room', code); } catch {}
     this.unsub = this.net.watch(this.path(), (r) => this.onRoom(r), () => {});
     this.tick = setInterval(() => this.drive(), 300 * Math.min(1, SPEED * 4));
+    this.net.update(this.path(), { ['out.' + ME]: null }).catch(() => {});
     this.beat(); this.beatT = setInterval(() => this.beat(), ON_RULE.BEAT_MS);
   }
   stop() {
@@ -1529,11 +1532,17 @@ class Online {
     }
     this.awayNote();
   }
+  oppSeen() { const r = this.room || {}; return Math.max((r.beat || {})[AI] || 0, (r.out || {})[AI] || 0) || null; }
   awayNote() {
     const el = $('#away'); if (!el || !this.room) return;
-    const b = (this.room.beat || {})[AI];
+    const b = this.oppSeen();
     const gone = b ? this.now() - b : 0;
     if ((this.room.left || {})[AI]) { el.textContent = '상대가 방을 나갔어요'; el.classList.remove('hide'); return; }
+    const out = (this.room.out || {})[AI];
+    if (out && this.room.status === 'play') {
+      const left = Math.max(0, Math.ceil((ON_RULE.AWAY_MS - gone) / 60000));
+      el.textContent = `상대가 메인으로 나갔어요 · ${left}분 안에 안 돌아오면 기권 처리`; el.classList.remove('hide'); return;
+    }
     if (gone > 40000 && this.room.status === 'play') {
       const left = Math.max(0, Math.ceil((ON_RULE.AWAY_MS - gone) / 60000));
       el.textContent = `상대 연결이 끊겼어요 · ${left}분 안에 안 돌아오면 승리`; el.classList.remove('hide');
@@ -1551,7 +1560,7 @@ class Online {
     if (r.status === 'end') return this.settle();
     if (r.status !== 'play') return;
     if (this.view === 'phase' && (r.ev || []).length === 0 && G.phase === 'pick' && !$('.qcard') && this.now() >= this.phaseStart()) return this.render();
-    const b = (r.beat || {})[AI];
+    const b = this.oppSeen();
     if (b && this.now() - b > ON_RULE.AWAY_MS) return this.append({ t: 'x', p: AI });
     const k = (r.ev || []).length, dl = this.deadline(), now = this.now();
     if (G.phase === 'pick') { if (now > dl + 1500) this.append({ t: 'p', i: null }); return; }
@@ -1668,7 +1677,7 @@ async function showOnline() {
   app.innerHTML = `<div class="card center"><h1>온라인 대전</h1><p class="muted">연결하는 중...</p></div>`;
   let net;
   try { net = await getNet(); }
-  catch { app.innerHTML = `<div class="card center"><h1>온라인 대전</h1><p>서버에 연결하지 못했어요. 인터넷 연결을 확인하거나 게임 주소에서 다시 열어 주세요.</p><button class="ghost" id="home">메인으로</button></div>`; $('#home').onclick = showMain; return; }
+  catch { app.innerHTML = `<div class="card center"><h1>온라인 대전</h1><p>서버에 연결하지 못했어요. 인터넷 연결을 확인하거나 게임 주소에서 다시 열어 주세요.</p><button class="homebtn" id="home">⌂ 메인으로</button></div>`; $('#home').onclick = showMain; return; }
   if (ONUNSUBU) ONUNSUBU();
   ONUNSUBU = net.onUser(async (u) => {
     if (ONLINE && u && ONUSER && u.uid === ONUSER.uid) return;
@@ -1685,7 +1694,7 @@ function showOnLogin(net) {
   app.innerHTML = `<div class="card center"><h1>온라인 대전</h1>
     <p>친구와 대전하려면 구글 계정으로 로그인하세요.<br><span class="muted small">칩과 닉네임이 계정에 저장돼요</span></p>
     <button class="primary" id="login">구글로 로그인</button><div class="err" id="err"></div>
-    <button class="ghost" id="home">메인으로</button></div>`;
+    <button class="homebtn" id="home">⌂ 메인으로</button></div>`;
   $('#home').onclick = showMain;
   $('#login').onclick = async () => { $('#err').textContent = ''; try { await net.login(); } catch (e) { $('#err').textContent = '로그인하지 못했어요 (' + (e.code || e.message) + ')'; } };
 }
@@ -1722,7 +1731,7 @@ async function showOnLobby(msg = '') {
     <div class="field"><label>초대 코드로 입장</label><input id="code" maxlength="5" placeholder="예: K7Q2M" value="${esc(urlCode)}" autocomplete="off" style="text-transform:uppercase"></div>
     <button class="secondary" id="join">입장하기</button><div class="err" id="err"></div>
     <p class="muted small">이기면 그 판에서 딴 칩만큼 지갑에 들어오고, 지면 상대가 받은 만큼 빠져요. 지갑에 ${ON_RULE.MIN_WALLET}칩 이상 있어야 해요.</p>
-    <button class="ghost" id="home">메인으로</button>
+    <button class="homebtn" id="home">⌂ 메인으로</button>
     <button class="lnk" id="out">로그아웃</button></div>`;
   $('#home').onclick = showMain;
   $('#out').onclick = async () => { await net.logout(); };
@@ -1949,7 +1958,7 @@ function showOnOvertime() {
 function showOnEnd() {
   const r = ONLINE.room;
   const win = G.winner === ME;
-  const why = G.why === 'f' ? (win ? '상대가 기권했어요' : '기권했어요') : G.why === 'x' ? (win ? '상대 연결이 5분 넘게 끊겨서 승리' : '연결이 5분 넘게 끊겨서 패배') : '';
+  const why = G.why === 'f' ? (win ? '상대가 기권했어요' : '기권했어요') : G.why === 'x' ? (win ? '상대가 5분 넘게 돌아오지 않아 승리' : '5분 넘게 자리를 비워서 기권 처리됐어요') : '';
   let line = '';
   const e = ONLINE.lastEv;
   if (e && e.t === 'o') {
@@ -1963,7 +1972,7 @@ function showOnEnd() {
       <p>나 ${G.chips[ME]}개 · ${esc(ONLINE.oppNick())} ${G.chips[AI]}개</p>
       <p id="settle">${settleText()}</p>
       <div id="rm"></div>
-      <button class="ghost" id="leave">나가기</button>
+      <button class="homebtn" id="leave">⌂ 나가기</button>
     </div>`;
   $('#leave').onclick = async () => { try { await ONLINE.net.update(ONLINE.path(), { ['left.' + ME]: true, rm: null }); localStorage.removeItem('nq_room'); } catch {} showOnLobby(); };
   showOnEndStatus();
@@ -2001,6 +2010,17 @@ async function rematchAccept() {
   } catch {}
 }
 
+// 게임 중 메인으로: AI전은 바로 그만두기, 온라인은 5분 안에 돌아오면 이어서 (안 오면 기권)
+document.addEventListener('click', async (e) => {
+  if (!e.target.closest('#gHome')) return;
+  if (!ONLINE) { if (!G || G.phase === 'end' || confirm('게임을 그만두고 메인으로 갈까요?')) showMain(); return; }
+  const r = ONLINE.room;
+  if (r && r.status === 'play') {
+    if (!confirm('메인으로 나가도 5분 안에 돌아오면 이어서 할 수 있어요.\n5분이 지나면 기권 처리돼요. 나갈까요?')) return;
+    try { await ONLINE.net.update(ONLINE.path(), { ['out.' + ME]: ONLINE.net.NOW }); } catch {}
+  }
+  showMain();
+});
 if (new URLSearchParams(location.search).has('room')) showOnline(); else showMain();
 
 </script>
