@@ -1,0 +1,58 @@
+rules_version = '2';
+// 넘버팅 퀴즈 Firestore 보안 규칙
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function kstDay() { return int((request.time.toMillis() + 32400000) / 86400000); }
+
+    // 내 지갑: 나만 읽고 씀. 칩이 늘어난 만큼 오늘 적립(earned)도 늘어야 하고, 하루 적립은 1000칩까지
+    match /users/{uid} {
+      function okShape(d) {
+        return d.keys().hasOnly(['nick', 'chips', 'day', 'earned', 'created'])
+          && d.nick is string && d.nick.size() >= 2 && d.nick.size() <= 10
+          && d.chips is int && d.chips >= 0
+          && d.earned is int && d.earned >= 0 && d.earned <= 1000
+          && d.day is int && d.day <= kstDay() + 1 && d.day >= kstDay() - 1;
+      }
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.auth.uid == uid && okShape(request.resource.data)
+        && request.resource.data.chips == 500 && request.resource.data.earned == 0;
+      allow update: if signedIn() && request.auth.uid == uid && okShape(request.resource.data)
+        && request.resource.data.nick == resource.data.nick
+        && request.resource.data.day >= resource.data.day
+        && ((request.resource.data.day == resource.data.day
+              && request.resource.data.earned >= resource.data.earned
+              && request.resource.data.chips - resource.data.chips <= request.resource.data.earned - resource.data.earned)
+          || (request.resource.data.day > resource.data.day
+              && request.resource.data.chips - resource.data.chips <= request.resource.data.earned));
+    }
+
+    // 대전 방: 로그인한 사람은 코드로 읽기 가능, 쓰기는 두 참가자만 (입장할 때는 손님 자리만 채울 수 있음)
+    match /rooms/{code} {
+      function newRoom() {
+        return request.resource.data.host.uid == request.auth.uid
+          && request.resource.data.guest == null && request.resource.data.status == 'wait'
+          && request.resource.data.code == code;
+      }
+      function isPlayer() {
+        return request.auth.uid == resource.data.host.uid
+          || (resource.data.guest != null && request.auth.uid == resource.data.guest.uid);
+      }
+      allow read: if signedIn();
+      allow create: if signedIn() && newRoom();
+      allow update: if signedIn() && (
+        // 닫히거나 만료된 방 코드를 새 방으로 다시 씀
+        (newRoom() && (resource.data.status == 'closed'
+            || (resource.data.status == 'wait' && request.time > resource.data.created + duration.value(7, 'm'))))
+        // 손님 입장
+        || (resource.data.status == 'wait' && resource.data.guest == null
+            && request.resource.data.guest.uid == request.auth.uid
+            && request.resource.data.host == resource.data.host
+            && request.resource.data.status == 'play')
+        // 참가자 진행 (참가자 정보는 못 바꿈)
+        || (isPlayer() && request.resource.data.host == resource.data.host
+            && request.resource.data.guest == resource.data.guest)
+      );
+    }
+  }
+}
