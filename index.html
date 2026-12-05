@@ -212,6 +212,9 @@ const RULES = {
   MAX_ANSWER: 100000000,
   FIXED_SLOT: 1,
   CHIPS_PER_ROUND: 6,
+  COMEBACK_MISSES: 3,   // 베팅으로 이만큼 연속 못 따면
+  COMEBACK_CHIPS: 7,    // 다음 라운드부터(딸 때까지) 칩 개수
+  CLOSEST_BONUS: 1,     // 정답에 가장 가까운 답을 적은 사람 보너스
   MIN_PER_SLOT: 1,
   MAX_PER_SLOT: 5,
   MAX_BET_SLOTS: 3,
@@ -254,8 +257,8 @@ function buildBoard(answers) {
   return { slots, duplicates };
 }
 
-// 베팅: { slotId: 칩 수 }. 6개 전부, 칸당 1~5개, 최대 3칸
-function validateBet(bet, board) {
+// 베팅: { slotId: 칩 수 }. 받은 칩(보통 6개, 역전 때 7개) 전부, 칸당 1~5개, 최대 3칸
+function validateBet(bet, board, chips = RULES.CHIPS_PER_ROUND) {
   if (!bet || typeof bet !== 'object') return false;
   const ids = Object.keys(bet);
   if (ids.length < 1 || ids.length > RULES.MAX_BET_SLOTS) return false;
@@ -267,7 +270,7 @@ function validateBet(bet, board) {
     if (!Number.isInteger(n) || n < RULES.MIN_PER_SLOT || n > RULES.MAX_PER_SLOT) return false;
     sum += n;
   }
-  return sum === RULES.CHIPS_PER_ROUND;
+  return sum === chips;
 }
 
 // 이기는 칸: 정답 이하 중 가장 큰 값 (고정 칸 1은 항상 정답 이하)
@@ -277,18 +280,31 @@ function winningSlotId(board, correct) {
   return win;
 }
 
-// 라운드 판정. bets: { A: bet | null, B: bet | null } (null = 시간 초과 → 칩 6개 소멸)
-function resolveRound(board, correct, bets) {
+// 정답을 넘지 않는 가장 가까운 답을 적은 사람 (고정 칸 1이 이기면 없음). 둘 다 같은 숫자면 둘 다
+function closestOwners(answers, correct) {
+  let best = null;
+  for (const p of ['A', 'B']) for (const v of answers[p] || []) if (v <= correct && (best == null || v > best)) best = v;
+  if (best == null) return null;
+  const who = ['A', 'B'].filter((p) => (answers[p] || []).includes(best));
+  return { value: best, who, dup: who.length === 2 };
+}
+
+// 라운드 판정. bets: { A: bet | null, B: bet | null } (null = 시간 초과 → 칩 소멸)
+// answers: 가까운 칸 보너스 계산용, need: 각자 걸어야 하는 칩 수
+function resolveRound(board, correct, bets, answers = {}, need = { A: RULES.CHIPS_PER_ROUND, B: RULES.CHIPS_PER_ROUND }) {
   if (board.duplicates.includes(correct)) {
-    return { type: 'shared_exact', winningSlot: null, gain: { A: 1, B: 1 } };
+    return { type: 'shared_exact', winningSlot: null, gain: { A: 1, B: 1 }, betGain: { A: 0, B: 0 }, bonus: null };
   }
   const w = winningSlotId(board, correct);
-  const gain = { A: 0, B: 0 };
+  const betGain = { A: 0, B: 0 };
   for (const p of ['A', 'B']) {
     const bet = bets[p];
-    if (bet && validateBet(bet, board)) gain[p] = bet[w] || 0;
+    if (bet && validateBet(bet, board, need[p])) betGain[p] = bet[w] || 0;
   }
-  return { type: 'normal', winningSlot: w, gain };
+  const c = closestOwners(answers, correct);
+  const bonus = c ? { A: c.who.includes('A') ? RULES.CLOSEST_BONUS : 0, B: c.who.includes('B') ? RULES.CLOSEST_BONUS : 0, dup: c.dup, value: c.value } : null;
+  const gain = { A: betGain.A + (bonus ? bonus.A : 0), B: betGain.B + (bonus ? bonus.B : 0) };
+  return { type: 'normal', winningSlot: w, gain, betGain, bonus };
 }
 
 // 라운드 후 승부 확인
@@ -318,9 +334,10 @@ function resolveOvertime(correct, ansA, ansB) {
 
 // 판의 모든 유효 베팅 (AI·테스트용)
 const betCache = {};
-function allValidBets(slotCount) {
-  if (betCache[slotCount]) return betCache[slotCount];
-  const out = (betCache[slotCount] = []);
+function allValidBets(slotCount, chips = RULES.CHIPS_PER_ROUND) {
+  const key = slotCount + ':' + chips;
+  if (betCache[key]) return betCache[key];
+  const out = (betCache[key] = []);
   const rec = (i, left, cur, used) => {
     if (left === 0) { if (used > 0) out.push({ ...cur }); return; }
     if (i >= slotCount || used >= RULES.MAX_BET_SLOTS) return;
@@ -331,7 +348,7 @@ function allValidBets(slotCount) {
       delete cur[i];
     }
   };
-  rec(0, RULES.CHIPS_PER_ROUND, {}, 0);
+  rec(0, chips, {}, 0);
   return out;
 }
 
@@ -427,16 +444,16 @@ class AIPlayer {
     });
   }
 
-  bet(board, oppAnswers) {
+  bet(board, oppAnswers, chips = RULES.CHIPS_PER_ROUND) {
     const p = this.slotProbs(board, oppAnswers);
-    const all = allValidBets(board.slots.length);
+    const all = allValidBets(board.slots.length, chips);
     if (all.length === 0) return null;
     const ev = (b) => Object.entries(b).reduce((s, [i, n]) => s + p[i] * n, 0);
     const mode = this.cfg.bet;
     if (mode === 'loose' && this.rng() < this.cfg.randomBet) return all[Math.floor(this.rng() * all.length)];
     if (mode === 'ev' || mode === 'loose') return all.reduce((best, b) => (ev(b) > ev(best) ? b : best));
     // 비례: 6×확률에 가장 가까운 배분
-    const dist = (b) => p.reduce((s, pi, i) => s + ((b[i] || 0) - 6 * pi) ** 2, 0);
+    const dist = (b) => p.reduce((s, pi, i) => s + ((b[i] || 0) - chips * pi) ** 2, 0);
     return all.reduce((best, b) => (dist(b) < dist(best) ? b : best));
   }
 
@@ -457,6 +474,8 @@ class Game {
     this.pool = questions.slice();
     this.used = new Set();
     this.chips = { A: 0, B: 0 };
+    this.need = { A: RULES.CHIPS_PER_ROUND, B: RULES.CHIPS_PER_ROUND }; // 이번 라운드에 걸 칩 수
+    this.miss = { A: 0, B: 0 }; // 베팅으로 연속 못 딴 라운드 수
     this.round = 0;
     this.picker = rng() < 0.5 ? 'A' : 'B'; // 첫 라운드 랜덤, 이후 번갈아
     this.phase = 'pick';
@@ -523,18 +542,23 @@ class Game {
 
   submitBet(player, bet) {
     if (this.phase !== 'bet' || !this.answers[player]) return false; // 답 못 적으면 베팅 불가
-    if (!validateBet(bet, this.board)) return false;
+    if (!validateBet(bet, this.board, this.need[player])) return false;
     this.bets[player] = { ...bet };
     return true;
   }
 
   closeBets() {
     if (this.phase !== 'bet') return false;
-    const res = resolveRound(this.board, this.question.answer, this.bets);
+    const need = { ...this.need };
+    const res = resolveRound(this.board, this.question.answer, this.bets, this.answers, need);
     this.chips.A += res.gain.A;
     this.chips.B += res.gain.B;
     this.round++;
-    this.log.push({ round: this.round, q: this.question.id, answers: this.answers, board: this.board, bets: this.bets, res });
+    if (res.type === 'normal') for (const p of ['A', 'B']) { // 역전 장치: 베팅으로 연속 못 따면 칩 7개
+      this.miss[p] = res.betGain[p] > 0 ? 0 : this.miss[p] + 1;
+      this.need[p] = this.miss[p] >= RULES.COMEBACK_MISSES ? RULES.COMEBACK_CHIPS : RULES.CHIPS_PER_ROUND;
+    }
+    this.log.push({ round: this.round, q: this.question.id, answers: this.answers, board: this.board, bets: this.bets, need, res });
     this.lastResult = res;
     const end = checkEnd(this.chips, this.target);
     if (end.state === 'win') { this.phase = 'end'; this.winner = end.winner; }
@@ -754,6 +778,8 @@ function showHelp() {
     '판에는 고정 칸 1과 두 사람의 답이 작은 순서로 놓여요. 둘이 같은 숫자를 적으면 그 칸은 빠져요.',
     '정답을 넘지 않으면서 가장 가까운 칸이 이겨요. 정답보다 크면 탈락이고, 모두 크면 고정 칸 1이 이겨요.',
     '칩 6개를 최대 3칸에 칸당 1~5개씩 모두 걸어요. 상대 답에 걸어도 돼요.',
+    '정답을 넘지 않으면서 가장 가까운 답을 적은 사람은 보너스 1칩! (고정 칸 1이 이기면 없음, 둘이 같은 답이면 둘 다)',
+    '베팅으로 3라운드 연속 칩을 못 따면, 딸 때까지 칩을 7개 받아요.',
     '이긴 칸에 건 칩만큼 얻어요. 칩을 잃지는 않아요.',
     '둘이 같은 숫자를 적었는데 그게 정답이면 베팅은 무효, 칩 1개씩 받아요.',
     '시간 안에 답이나 베팅을 못 하면 그 라운드 칩은 0개예요.',
@@ -1155,6 +1181,18 @@ function sweepTo(node, target, scale = 0.6) {
 const slotCls = (s) => (s.owner === ME ? 'mine' : s.owner === AI ? 'theirs' : 'fixed');
 const slotVal = (s, unit = (G.question || {}).unit) => `<div class="val">${fmtU(s.value, unit)}${s.owner == null ? ' <span class="muted small">고정</span>' : ''}</div>`;
 
+// 역전 장치·보너스 안내
+function comebackNote() {
+  const m = G.need[ME] > RULES.CHIPS_PER_ROUND, o = G.need[AI] > RULES.CHIPS_PER_ROUND;
+  if (!m && !o) return '';
+  return `<div class="note">${m ? `베팅 ${RULES.COMEBACK_MISSES}연속 무득점! 이번 라운드 내 칩은 ${G.need[ME]}개` : ''}${m && o ? '<br>' : ''}${o ? `${oppName()}도 칩 ${G.need[AI]}개` : ''}</div>`;
+}
+function bonusNote(r) {
+  const b = r && r.bonus; if (!b) return '';
+  const who = b.dup ? '같은 답을 썼으므로 1점씩 추가됩니다' : `가까운 칸 보너스 +${RULES.CLOSEST_BONUS} · ${b[ME] ? '나' : oppName()}`;
+  return `<div class="note hide" id="bonus">🎯 ${who} <span class="muted small">(${fmt(b.value)})</span></div>`;
+}
+
 // ---------- 베팅 ----------
 function showBet() {
   const slots = G.board.slots;
@@ -1163,11 +1201,12 @@ function showBet() {
   const dupNote = G.board.duplicates.length ? `<div class="note">같은 숫자 ${G.board.duplicates.map(fmt).join(', ')}은(는) 판에서 빠졌어요</div>` : '';
   let meDone = !canBet, aiDone = false, closed = false;
   app.innerHTML = header() + qText(G.question) + dupNote + `
+    ${comebackNote()}
     <div class="label">${canBet ? '칸을 눌러 칩을 거세요 <span class="muted">(칸당 1~5개, 최대 3칸 · 쌓인 칩을 누르면 회수)</span>' : '답을 못 적어서 이번 라운드는 베팅할 수 없어요'}</div>
     <div class="board">${slots.map((s) => `<div class="slot ${slotCls(s)} bet-slot" data-id="${s.id}">${slotVal(s)}<div class="stack" data-id="${s.id}"></div></div>`).join('')}</div>
     <div class="err" id="berr"></div>
     <div class="trays">
-      ${canBet ? `<div class="tray"><span class="tl me-b">내 칩</span><div class="stack" id="myTray">${chips(6, 'me')}</div></div>` : ''}
+      ${canBet ? `<div class="tray"><span class="tl me-b">내 칩</span><div class="stack" id="myTray">${chips(G.need[ME], 'me')}</div></div>` : ''}
       <div class="tray"><span class="tl ai-b">AI</span><div class="stack" id="aiTray"><span class="muted small">고민하는 중...</span></div></div>
     </div>
     ${canBet ? `<div class="row2"><button class="secondary" id="reset">다시 놓기</button><button class="primary" id="go" disabled>베팅 완료</button></div>` : ''}`;
@@ -1175,14 +1214,14 @@ function showBet() {
   const berr = (m) => { const e = $('#berr'); if (e) e.textContent = m; };
   const refresh = () => {
     for (const s of slots) app.querySelector(`.stack[data-id="${s.id}"]`).innerHTML = pile(bet[s.id] || 0, 'me');
-    $('#myTray').innerHTML = chips(6 - sum(), 'me');
-    $('#go').disabled = meDone || !validateBet(bet, G.board);
+    $('#myTray').innerHTML = chips(G.need[ME] - sum(), 'me');
+    $('#go').disabled = meDone || !validateBet(bet, G.board, G.need[ME]);
   };
   const finish = () => {
     if (closed) return;
     closed = true;
     clearAll();
-    if (!aiDone) { const b = BOT.bet(G.board, G.answers[ME]); if (b) G.submitBet(AI, b); }
+    if (!aiDone) { const b = BOT.bet(G.board, G.answers[ME], G.need[AI]); if (b) G.submitBet(AI, b); }
     const prev = { ...G.chips };
     G.closeBets();
     showResult(prev);
@@ -1199,7 +1238,7 @@ function showBet() {
         bet[id]--; if (!bet[id]) delete bet[id];
         chipPick(); refresh(); return;
       }
-      if (sum() >= 6) return berr('칩 6개를 다 걸었어요. 쌓인 칩을 누르면 회수돼요');
+      if (sum() >= G.need[ME]) return berr(`칩 ${G.need[ME]}개를 다 걸었어요. 쌓인 칩을 누르면 회수돼요`);
       if ((bet[id] || 0) >= 5) return berr('한 칸에는 최대 5개까지 걸 수 있어요');
       if (!bet[id] && Object.keys(bet).length >= 3) return berr('최대 3칸까지 걸 수 있어요');
       fly(topChip($('#myTray')), st, 'me');
@@ -1216,9 +1255,9 @@ function showBet() {
     };
   }
   aiTimer = setTimeout(() => {
-    const b = BOT.bet(G.board, G.answers[ME]); if (b) G.submitBet(AI, b);
+    const b = BOT.bet(G.board, G.answers[ME], G.need[AI]); if (b) G.submitBet(AI, b);
     aiDone = true;
-    const t = $('#aiTray'); if (t) t.innerHTML = chips(6, 'back'); // 뒤집힌 채로 (어디에 걸었는지 안 보임)
+    const t = $('#aiTray'); if (t) t.innerHTML = chips(G.need[AI], 'back'); // 뒤집힌 채로 (어디에 걸었는지 안 보임)
     chipPlace(true);
     check();
   }, aiDelay());
@@ -1232,17 +1271,18 @@ function showResult(prev) {
   const r = last.res;
   const bA = last.bets[ME] || {}, bB = last.bets[AI] || {};
   if (!prev) prev = { A: G.chips.A - r.gain.A, B: G.chips.B - r.gain.B };
-  const missed = last.bets[ME] ? '' : `<div class="note">시간 안에 ${!last.answers[ME] ? '답을 못 적어서' : '베팅하지 못해서'} 칩 6개가 사라졌어요</div>`;
+  const missed = last.bets[ME] ? '' : `<div class="note">시간 안에 ${!last.answers[ME] ? '답을 못 적어서' : '베팅하지 못해서'} 칩 ${(last.need || {})[ME] || 6}개가 사라졌어요</div>`;
   app.innerHTML = header('', last.round, prev) + qText(q) + `
     <div class="answer hide" id="ans">정답 <b>${fmtU(q.answer, q.unit)}</b>${esc(q.unit || '')}</div>
     <div class="gain hide" id="gain"><span class="me-b">나 +${r.gain[ME]}</span><span class="ai-b">${oppName()} +${r.gain[AI]}</span></div>
+    ${bonusNote(r)}
     <div class="muted small hide" id="src">출처: ${srcLink(q.source)}</div>
     <div class="rep hide" id="rep">${repHtml()}</div>
     <div class="board">${last.board.slots.map((s) => `<div class="slot ${slotCls(s)}" data-id="${s.id}">${slotVal(s)}
       <div class="stacks"><div class="stack ms">${pile(bA[s.id] || 0, 'me')}</div><div class="stack as"></div></div></div>`).join('')}</div>
     <div class="tray"><span class="tl ai-b">${oppName()}</span><div class="stack" id="aiTray">${chips(Object.values(bB).reduce((x, y) => x + y, 0), 'back')}</div></div>
     ${missed}
-    <div class="note hide" id="shared">둘 다 정답을 적었어요! 베팅은 무효, 칩 1개씩</div>
+    <div class="note hide" id="shared">같은 답을 썼으므로 1점씩 추가됩니다 (정답! 베팅은 무효)</div>
     <button class="primary stick" id="go" disabled>${G.phase === 'end' ? '결과 보기' : G.phase === 'overtime' ? '연장전 시작' : '다음 라운드'}</button>`;
   const show = (id) => $('#' + id).classList.remove('hide');
   // 1) AI 칩이 트레이에서 칸으로 날아감 (뒷면)
@@ -1290,7 +1330,7 @@ function showResult(prev) {
           });
           later(1500, () => {
             for (const p of ['A', 'B']) { $('#sc-' + p).textContent = G.chips[p]; $('#bar-' + p).style.width = Math.min(100, (G.chips[p] / G.target) * 100) + '%'; }
-            show('gain');
+            show('gain'); const bn = $('#bonus'); if (bn) bn.classList.remove('hide');
             $('#go').disabled = false;
             if (ONLINE) ONLINE.resultShown();
           });
@@ -1349,7 +1389,7 @@ function showEnd(line = '') {
 // ================= 온라인 대전 (친구 초대 1:1) =================
 // 방 문서에 "이벤트 기록"만 쌓고, 두 기기가 같은 씨앗(seed)으로 Game 을 처음부터 다시 재생해 같은 상태를 만든다.
 // 답·베팅은 먼저 해시(커밋)만 올리고, 둘 다 냈거나 시간이 끝나면 내용을 공개 → 상대 답을 미리 볼 수 없음.
-const APP_VER = 'q' + QUESTIONS.length; // 문제 수가 다르면 같은 방에서 못 함
+const APP_VER = 'r2-q' + QUESTIONS.length; // 규칙(r)이나 문제 수가 다르면 같은 방에서 못 함 // 문제 수가 다르면 같은 방에서 못 함
 const FB_VER = '10.12.2';
 const FB_CONFIG = {
   apiKey: 'AIzaSyB4It_nFe3SF0xpYMRaRvMlaFIgtP7EtZQ',
@@ -1552,7 +1592,7 @@ class Online {
     const t = $('#aiTray');
     if (t && G.phase === 'bet' && this.view === 'phase' && !t.dataset.done) {
       if (!G.answers[AI]) t.innerHTML = '<span class="muted small">답을 못 적어서 베팅 없음</span>';
-      else if (done) { t.innerHTML = chips(6, 'back'); t.dataset.done = 1; chipPlace(true); }
+      else if (done) { t.innerHTML = chips(G.need[AI], 'back'); t.dataset.done = 1; chipPlace(true); }
     }
     this.awayNote();
   }
@@ -1620,7 +1660,7 @@ class Online {
       const s = sub[p]; let v = null;
       if (s && s.k === k && s.c && s.r && (await sha(canon(s.r.v) + s.r.s)) === s.c) v = s.r.v;
       if (t === 'a' && !validateAnswers(v)) v = null;
-      if (t === 'b' && (!G.answers[p] || !validateBet(v, G.board))) v = null;
+      if (t === 'b' && (!G.answers[p] || !validateBet(v, G.board, G.need[p]))) v = null;
       if (t === 'o' && !isValidNumber(v)) v = null;
       e[p] = v;
     }
@@ -1916,11 +1956,12 @@ function showOnBet() {
   const dupNote = G.board.duplicates.length ? `<div class="note">같은 숫자 ${G.board.duplicates.map(fmt).join(', ')}은(는) 판에서 빠졌어요</div>` : '';
   let meDone = !canBet || !!committed();
   app.innerHTML = header() + qText(G.question) + dupNote + `
+    ${comebackNote()}
     <div class="label">${canBet ? '칸을 눌러 칩을 거세요 <span class="muted">(칸당 1~5개, 최대 3칸 · 쌓인 칩을 누르면 회수)</span>' : '답을 못 적어서 이번 라운드는 베팅할 수 없어요'}</div>
     <div class="board">${slots.map((s) => `<div class="slot ${slotCls(s)} bet-slot" data-id="${s.id}">${slotVal(s)}<div class="stack" data-id="${s.id}"></div></div>`).join('')}</div>
     <div class="err" id="berr"></div>
     <div class="trays">
-      ${canBet ? `<div class="tray"><span class="tl me-b">내 칩</span><div class="stack" id="myTray">${chips(6, 'me')}</div></div>` : ''}
+      ${canBet ? `<div class="tray"><span class="tl me-b">내 칩</span><div class="stack" id="myTray">${chips(G.need[ME], 'me')}</div></div>` : ''}
       <div class="tray"><span class="tl ai-b">${esc(ONLINE.oppNick())}</span><div class="stack" id="aiTray"><span class="muted small">고민하는 중...</span></div></div>
     </div>
     ${canBet ? `<div class="row2"><button class="secondary" id="reset">다시 놓기</button><button class="primary" id="go" disabled>베팅 완료</button></div>` : ''}` + onFoot();
@@ -1928,8 +1969,8 @@ function showOnBet() {
   const berr = (m) => { const e = $('#berr'); if (e) e.textContent = m; };
   const refresh = () => {
     for (const s of slots) app.querySelector(`.stack[data-id="${s.id}"]`).innerHTML = pile(bet[s.id] || 0, 'me');
-    $('#myTray').innerHTML = chips(6 - sum(), 'me');
-    $('#go').disabled = meDone || !validateBet(bet, G.board);
+    $('#myTray').innerHTML = chips(G.need[ME] - sum(), 'me');
+    $('#go').disabled = meDone || !validateBet(bet, G.board, G.need[ME]);
   };
   if (canBet) {
     if (meDone) { const p = ONLINE.pend(); if (p && p.v) Object.assign(bet, p.v); refresh(); $('#reset').disabled = true; $('#go').textContent = '베팅 완료! 상대를 기다리는 중'; }
@@ -1939,7 +1980,7 @@ function showOnBet() {
       const id = Number(el.dataset.id);
       const st = el.querySelector('.stack');
       if (e.target.closest('.stack') && bet[id]) { fly(topChip(st), $('#myTray'), 'me'); bet[id]--; if (!bet[id]) delete bet[id]; chipPick(); refresh(); return; }
-      if (sum() >= 6) return berr('칩 6개를 다 걸었어요. 쌓인 칩을 누르면 회수돼요');
+      if (sum() >= G.need[ME]) return berr(`칩 ${G.need[ME]}개를 다 걸었어요. 쌓인 칩을 누르면 회수돼요`);
       if ((bet[id] || 0) >= 5) return berr('한 칸에는 최대 5개까지 걸 수 있어요');
       if (!bet[id] && Object.keys(bet).length >= 3) return berr('최대 3칸까지 걸 수 있어요');
       fly(topChip($('#myTray')), st, 'me');
@@ -1947,7 +1988,7 @@ function showOnBet() {
     });
     $('#reset').onclick = () => { if (meDone) return; for (const k in bet) delete bet[k]; berr(''); refresh(); };
     $('#go').onclick = async () => {
-      if (!validateBet(bet, G.board) || ONLINE.now() > ONLINE.deadline()) return;
+      if (!validateBet(bet, G.board, G.need[ME]) || ONLINE.now() > ONLINE.deadline()) return;
       meDone = true; refresh(); $('#reset').disabled = true; $('#go').textContent = '베팅 완료! 상대를 기다리는 중';
       try { await ONLINE.commit({ ...bet }); } catch { meDone = false; refresh(); $('#reset').disabled = false; $('#go').textContent = '베팅 완료'; berr('전송 실패! 다시 눌러 주세요'); }
     };
@@ -2006,6 +2047,8 @@ function showOnEndStatus() {
   const r = ONLINE.room;
   const st = $('#settle'); if (st) st.innerHTML = settleText();
   if ((r.left || {})[AI]) { box.innerHTML = '<p class="muted">상대가 방을 나갔어요</p>'; return; }
+  const paid = r.paid || {};
+  if (!paid.A || !paid.B) { box.innerHTML = '<p class="muted small">두 사람 칩 정산이 끝나면 재대결할 수 있어요</p>'; return; }
   if (r.rm === ME) box.innerHTML = '<p class="muted">재대결 요청을 보냈어요. 상대를 기다리는 중...</p>';
   else if (r.rm === AI) {
     box.innerHTML = `<p><b>${esc(ONLINE.oppNick())}</b> 님이 재대결을 원해요</p><div class="row2"><button class="secondary" id="no">거절</button><button class="primary" id="yes">수락</button></div>`;
@@ -2027,7 +2070,7 @@ async function rematchAccept() {
   try {
     await net.tx(async (x) => {
       const r = await x.get(o.path());
-      if (!r || r.rm !== AI || r.status !== 'end') return;
+      if (!r || r.rm !== AI || r.status !== 'end' || !(r.paid || {}).A || !(r.paid || {}).B) return; // 정산 끝난 뒤에만
       x.update(o.path(), { status: 'play', ev: [], seed: (Math.random() * 2 ** 31) | 0, at: net.NOW, dl: ON_RULE.COUNTDOWN, sub: { A: null, B: null },
         end: null, paid: {}, amt: null, rm: null, game: (r.game || 1) + 1, ['wallet.' + ME]: me ? me.chips : 0 });
     });
