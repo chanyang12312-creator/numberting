@@ -195,6 +195,8 @@
   .stage-sub { gap:10px; flex-wrap:wrap; }
   .code-big { font:800 44px/1.1 var(--num); letter-spacing:8px; margin:10px 0 6px; padding:12px 0; border:2px dashed var(--line2); border-radius:14px; background:#fff; }
   #away.hide { display:none; }
+  .useg { display:flex; gap:6px; margin:-2px 0 4px; } .useg button { flex:1; padding:7px 0; font-size:13px; font-weight:700; border-radius:10px; border:1.5px solid var(--line2); background:rgba(0,0,0,.2); color:var(--cream); }
+  .useg button.on { background:var(--gold); border-color:var(--gold); color:#3a0a13; }
   .homebtn { display:block; width:100%; margin-top:12px; padding:13px; font-size:15px; font-weight:800; border:1.5px solid var(--gold); border-radius:16px; background:rgba(0,0,0,.25); color:var(--gold-l); }
   .homebtn.sm { display:inline-block; width:auto; margin:0 0 8px; padding:6px 14px; font-size:13px; border-radius:999px; }
   button.lnk { background:none; border:0; padding:6px 0; color:var(--muted); text-decoration:underline; font-size:13px; }
@@ -891,18 +893,40 @@ function showPick() {
 }
 
 // ---------- 답 적기 ----------
+// 큰 수는 단위 버튼으로: 3.5 + [만] = 35,000. 연도 문제는 단위 버튼 없음
+const UNIT_MUL = { '': 1, '만': 1e4, '억': 1e8 };
 function numInput(id, unit) {
-  return `<div class="num"><input id="${id}" ${unit === '년' ? 'data-y="1"' : ''} type="text" inputmode="numeric" pattern="[0-9]*" maxlength="11" autocomplete="off" placeholder="2부터"><span>${esc(unit || '')}</span></div><div class="preview muted small" id="${id}p"></div>`;
+  const y = unit === '년';
+  return `<div class="num"><input id="${id}" ${y ? 'data-y="1"' : ''} type="text" inputmode="${y ? 'numeric' : 'decimal'}" maxlength="12" autocomplete="off" placeholder="2부터"><span>${esc(unit || '')}</span></div>
+    ${y ? '' : `<div class="useg" data-for="${id}">${['', '만', '억'].map((u) => `<button type="button" data-u="${u}" class="${u ? '' : 'on'}">${u || '단위 없음'}</button>`).join('')}</div>`}
+    <div class="preview muted small" id="${id}p" data-unit="${esc(unit || '')}"></div>`;
 }
-// 입력 중에는 값을 건드리지 않음 (폰 키보드 입력이 끊기는 문제 방지). 쉼표는 아래 미리보기로만 표시
+const unitOf = (el) => { const b = document.querySelector(`.useg[data-for="${el.id}"] .on`); return b ? b.dataset.u : ''; };
+// 입력 중에는 값을 건드리지 않음 (폰 키보드 입력이 끊기는 문제 방지). 쉼표·단위 계산은 아래 미리보기로만 표시
 function bindNum(el) {
   const pv = document.getElementById(el.id + 'p');
-  el.addEventListener('input', () => {
-    const d = el.value.replace(/\D/g, '');
-    if (pv) pv.textContent = d.length >= 4 && !el.dataset.y ? '= ' + fmt(Number(d)) + (Number(d) > RULES.MAX_ANSWER ? ' (1억 초과)' : '') : '';
+  const upd = () => {
+    if (!pv) return;
+    const n = readNum(el), u = unitOf(el);
+    if (n == null || el.dataset.y) { pv.textContent = ''; return; }
+    if (!u && String(Math.round(n)).length < 4 && Number.isInteger(n)) { pv.textContent = ''; return; }
+    pv.textContent = '= ' + (Number.isInteger(n) ? fmt(n) : n.toLocaleString('ko-KR')) + (pv.dataset.unit || '') +
+      (!Number.isInteger(n) ? ' (정수가 아니에요)' : n > RULES.MAX_ANSWER ? ' (1억 초과)' : '');
+  };
+  el.addEventListener('input', upd);
+  document.querySelectorAll(`.useg[data-for="${el.id}"] button`).forEach((b) => b.onclick = () => {
+    if (el.disabled) return;
+    b.parentNode.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+    upd();
   });
 }
-const readNum = (el) => Number(el.value.replace(/\D/g, '')) || null;
+// 적은 수 × 단위. 비어 있으면 null, 소수점이 남으면 정수가 아닌 값 그대로 (검사에서 걸림)
+const readNum = (el) => {
+  const t = el.value.replace(/[^0-9.]/g, '');
+  if (!t || !/\d/.test(t) || (t.match(/\./g) || []).length > 1) return t ? NaN : null;
+  const v = Number(t) * (UNIT_MUL[el.dataset.y ? '' : unitOf(el)] || 1);
+  return Math.abs(v - Math.round(v)) < 1e-6 ? Math.round(v) : v;
+};
 
 function showAnswer() {
   const q = G.question;
@@ -919,7 +943,7 @@ function showAnswer() {
   const check = () => { if (meDone && aiDone) finish(); };
   $('#go').onclick = () => {
     const ans = [readNum($('#a1')), readNum($('#a2'))];
-    if (!ans[0] || !ans[1]) return ($('#err').textContent = '두 칸 모두 적으세요');
+    if (ans[0] == null || ans[1] == null) return ($('#err').textContent = '두 칸 모두 적으세요');
     if (ans[0] === ans[1]) return ($('#err').textContent = '두 답은 서로 달라야 해요');
     if (!validateAnswers(ans)) return ($('#err').textContent = '2 ~ 100,000,000 사이 정수만 가능해요');
     G.submitAnswers(ME, ans); meDone = true;
@@ -1876,7 +1900,7 @@ function showOnAnswer() {
   if (committed()) { const p = ONLINE.pend(); if (p && p.v) { $('#a1').value = p.v[0]; $('#a2').value = p.v[1]; } lock(); }
   $('#go').onclick = async () => {
     const ans = [readNum($('#a1')), readNum($('#a2'))];
-    if (!ans[0] || !ans[1]) return ($('#err').textContent = '두 칸 모두 적으세요');
+    if (ans[0] == null || ans[1] == null) return ($('#err').textContent = '두 칸 모두 적으세요');
     if (ans[0] === ans[1]) return ($('#err').textContent = '두 답은 서로 달라야 해요');
     if (!validateAnswers(ans)) return ($('#err').textContent = '2 ~ 100,000,000 사이 정수만 가능해요');
     if (ONLINE.now() > ONLINE.deadline()) return ($('#err').textContent = '시간이 끝났어요');
