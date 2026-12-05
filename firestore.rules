@@ -8,7 +8,8 @@ service cloud.firestore {
     // 내 지갑: 나만 읽고 씀. 칩이 늘어난 만큼 오늘 적립(earned)도 늘어야 하고, 하루 적립은 1000칩까지
     match /users/{uid} {
       function okShape(d) {
-        return d.keys().hasOnly(['nick', 'chips', 'day', 'earned', 'created'])
+        return d.keys().hasOnly(['nick', 'chips', 'day', 'earned', 'created', 'inv', 'eq'])
+          && (!('inv' in d) || d.inv is map) && (!('eq' in d) || d.eq is map)
           && d.nick is string && d.nick.size() >= 2 && d.nick.size() <= 10
           && d.chips is int && d.chips >= 0
           && d.earned is int && d.earned >= 0 && d.earned <= 1000
