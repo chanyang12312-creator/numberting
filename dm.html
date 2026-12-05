@@ -1,0 +1,25 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>다크 모드 확인</title>
+<style>body{margin:0;padding:8px;background:#5e1220;color:#f3dfc1;font:14px sans-serif} iframe{width:100%;height:150px;border:0;display:block;margin-bottom:6px}</style></head><body>
+<b>다크 모드 확인용 (켠 채로 캡처해 주세요)</b>
+<div id="w"></div>
+<script>
+const cv=document.createElement('canvas');cv.width=40;cv.height=40;const x=cv.getContext('2d');x.fillStyle='#e2c072';x.fillRect(0,0,40,40);const png=cv.toDataURL();
+const svg='data:image/svg+xml;base64,'+btoa('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="#e2c072"/></svg>');
+const body=(meta,label)=>`<!doctype html><html><head>${meta}<style>
+body{margin:0;padding:6px;background:#5e1220;color:#f3dfc1;font:12px sans-serif}
+.r{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.s{width:40px;height:40px;display:inline-block}
+.t{font:900 28px sans-serif;color:#e2c072}
+</style></head><body><b>${label}</b><div class="r">
+<span><span class="s" style="background:#e2c072"></span><br>A</span>
+<span><span class="s" style="background:linear-gradient(#e2c072,#c9a24a)"></span><br>B</span>
+<span><img class="s" src="${png}"><br>C</span>
+<span><canvas class="s" id="c" width="40" height="40"></canvas><br>D</span>
+<span><svg class="s"><rect width="40" height="40" fill="#e2c072"/></svg><br>E</span>
+<span><img class="s" src="${svg}"><br>F</span>
+<span><span class="t">4</span><br>G</span>
+<span><span class="s" style="background:#2d6ae0"></span><br>H</span>
+</div><script>const x=document.getElementById('c').getContext('2d');x.fillStyle='#e2c072';x.fillRect(0,0,40,40)<\/script></body></html>`;
+const v=[['','1 표시 없음'],['<meta name="color-scheme" content="dark">','2 dark'],['<meta name="color-scheme" content="only light">','3 only light'],['<meta name="color-scheme" content="light dark">','4 light dark'],['<meta name="color-scheme" content="only dark">','5 only dark']];
+for(const [m,l] of v){const f=document.createElement('iframe');f.srcdoc=body(m,l);document.getElementById('w').appendChild(f);}
+</script></body></html>

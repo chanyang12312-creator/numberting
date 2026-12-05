@@ -97,7 +97,7 @@
   /* 점수판 */
   .top { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:10px; background:#fff; border:1px solid var(--line); border-radius:20px; padding:10px 14px; box-shadow:var(--sh1); }
   .score { font-size:13px; font-weight:500; color:var(--muted); }
-  .score .who { display:flex; align-items:center; gap:6px; } .score .who .chip { width:14px; height:14px; box-shadow:0 0 0 1px var(--d); }
+  .score { min-width:0; } .score .who { display:flex; align-items:center; gap:6px; white-space:nowrap; min-width:0; font-size:13px; } .score .who .lvt { font-size:10px; } .score .who .chip { width:14px; height:14px; box-shadow:0 0 0 1px var(--d); }
   .score b { font:800 28px/1.1 var(--num); display:block; margin-top:2px; }
   .score.me b { color:var(--me); } .score.ai { text-align:right; } .score.ai .who { justify-content:flex-end; } .score.ai b { color:var(--ai); }
   .bar { height:5px; background:#efece6; border-radius:9px; margin-top:6px; overflow:hidden; }
