@@ -273,7 +273,7 @@
   .iprev { font-size:30px; height:46px; display:flex; align-items:center; }
   .sbtn { margin-top:4px; width:100%; padding:8px 0; border-radius:10px; border:0; font-weight:800; font-size:13px; }
   .sbtn.buy { background:linear-gradient(180deg,var(--gold-l),var(--gold)); color:#3a0a13; } .sbtn.eq { background:rgba(255,255,255,.12); color:var(--cream); border:1.5px solid var(--gold); } .sbtn.on { background:transparent; color:var(--gold-l); border:1.5px dashed var(--gold); }
-  .gold { color:#ffe08a; }
+  .gp { color:#ffe08a; }
   /* ---- 테이블 테마 ---- */
   .tb-burgundy { --tbg:radial-gradient(ellipse at 50% 40%, #8e1f2f 0, #5e1220 55%, #3a0a13 100%); }
   .tb-felt, body[data-tb=felt] { --tbg:radial-gradient(ellipse at 50% 40%, #2f7a4f 0, #1d5638 55%, #0f3322 100%); }
@@ -285,6 +285,8 @@
   .tb-lava, body[data-tb=lava] { --tbg:radial-gradient(ellipse at 50% 110%, #ff6a00 0, #a8240a 30%, #3a0805 70%, #160302 100%); }
   .tb-hole, body[data-tb=hole] { --tbg:radial-gradient(circle at 50% 45%, #000 0 12%, #ff9d2e 13% 14%, #3a1a5e 20%, #0a0414 60%); }
   body[data-tb]:not([data-tb='']):not(.on-main) { background:var(--tbg) fixed; background-color:#120808; }
+  body[data-tb]:not([data-tb='']):not(.on-main) { background:var(--tbimg, none) center/cover fixed, var(--tbg, linear-gradient(#120808,#120808)) fixed; background-color:#120808; }
+  .bprev { position:relative; width:100%; } .bprev .tprev { height:90px; } .bfront { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; gap:10px; } .bfront .chip { box-shadow:0 2px 6px rgba(0,0,0,.6)!important; } .bfront img.px { box-shadow:0 0 0 2px rgba(0,0,0,.5); }
   /* ---- 끝 연출 ---- */
   .finale { position:fixed; inset:0; z-index:200; display:flex; align-items:center; justify-content:center; overflow:hidden; background:rgba(8,2,4,.82); animation:in .2s ease; }
   .finale .fsub { position:absolute; bottom:22%; width:100%; text-align:center; font-weight:800; font-size:18px; color:#ffe9c2; }
@@ -2499,7 +2501,7 @@ const SKIN_ART = (() => {
     wdragon: dragon([['#f4f1ea', 20], ['#ff3b0a', 4], ['#c01000', 16]], '#2a0606', '#f4f1ea', DRAGON_IMG.w),
   };
   const art = {}, st = document.createElement('style'); document.head.appendChild(st);
-  const css = () => { st.textContent = Object.entries(art).map(([id, u]) => `.chip.sk-${id}{background:url(${u}) center/100% 100% no-repeat!important}`).join('\n') + (Object.keys(art).length ? '\n.chip[class*=" sk-"]{box-shadow:0 2px 3px rgba(0,0,0,.3)!important}' : '') + (art._gold ? `\n.primary,.seg button.on,.sbtn.buy,.stabs button.on,.useg button.on,.itrow button.on,.itpick button.on,.cat,.toast{background:url(${art._gold}) center/100% 100% no-repeat!important}` : ''); };
+  const css = () => { st.textContent = Object.entries(art).map(([id, u]) => `.chip.sk-${id}{background:url(${u}) center/100% 100% no-repeat!important}`).join('\n') + (Object.keys(art).length ? '\n.chip[class*=" sk-"]{box-shadow:0 2px 3px rgba(0,0,0,.3)!important}' : '') + (art._gold ? `\n.primary,button.gold,.seg button.on,.sbtn.buy,.stabs button.on,.useg button.on,.itrow button.on,.itpick button.on,.cat,.toast{background:url(${art._gold}) center/100% 100% no-repeat!important}` : ''); };
   try {
     for (const [id, f] of Object.entries(P)) { const c = cv(), x = c.getContext('2d'); const later = f(x, () => { art[id] = c.toDataURL(); css(); }); if (!later) art[id] = c.toDataURL(); }
     const g = cv(8, 64), gx = g.getContext('2d'), lg = gx.createLinearGradient(0, 0, 0, 64); lg.addColorStop(0, '#e2c072'); lg.addColorStop(1, '#c9a24a'); gx.fillStyle = lg; gx.fillRect(0, 0, 8, 64); art._gold = g.toDataURL();
@@ -2528,8 +2530,239 @@ const TABLES = {
   sakura: { name: '벚꽃 밤', grade: '희귀', price: 1500 }, neon: { name: '네온 시티', grade: '영웅', price: 1800 },
   aurora: { name: '오로라', grade: '영웅', price: 2200 }, lava: { name: '용암 지대', grade: '영웅', price: 2200 },
   hole: { name: '블랙홀', grade: '전설', price: 4000 },
+  underground: { name: '지하 도박장', grade: '영웅', price: 2000 }, pirate: { name: '해적선 갑판', grade: '영웅', price: 2500 },
+  macau: { name: '마카오 VIP', grade: '전설', price: 5000 }, ice: { name: '얼음 궁전', grade: '전설', price: 5000 },
+  galaxy: { name: '은하수 우주', grade: '전설', price: 5000 }, cyber: { name: '사이버펑크 도시', grade: '전설', price: 5000 },
+  war: { name: '전쟁터', grade: '전설', price: 5000 }, skull: { name: '해골 무덤', grade: '전설', price: 5000 },
+  palace: { name: '황금 왕궁', grade: '신화', price: 10000 }, dragon: { name: '용의 둥지', grade: '신화', price: 10000 },
 };
 const BUNDLES = { starter: { name: '입문자 꾸러미', desc: '골드 칩 + 그린 펠트 + 자릿수 힌트 3개', price: 2340, was: 3900, give: { chips: ['gold'], tables: ['felt'], items: { hint: 3 } } } };
+// ---------- 테이블 그림 (캔버스로 그려 그림으로 깔기: 다크 모드가 색을 못 바꿈) ----------
+const TB_ART = (() => {
+  const rng = (seed) => () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const lin = (x, x0, y0, x1, y1, stops) => { const g = x.createLinearGradient(x0, y0, x1, y1); stops.forEach(([o, c]) => g.addColorStop(o, c)); return g; };
+  const radG = (x, cx, cy, r, stops) => { const g = x.createRadialGradient(cx, cy, 0, cx, cy, r); stops.forEach(([o, c]) => g.addColorStop(o, c)); return g; };
+  const fill = (x, w, h, f) => { x.fillStyle = f; x.fillRect(0, 0, w, h); };
+  const glow = (x, cx, cy, r, col) => fill(x, x.canvas.width, x.canvas.height, radG(x, cx, cy, r, [[0, col], [1, 'rgba(0,0,0,0)']]));
+  const speck = (x, w, h, n, R, cols, s = 1, sz = [0.5, 1.6]) => { for (let i = 0; i < n; i++) { x.globalAlpha = 0.25 + R() * 0.75; x.fillStyle = cols[(R() * cols.length) | 0]; x.beginPath(); x.arc(R() * w, R() * h, (sz[0] + R() * (sz[1] - sz[0])) * s, 0, 7); x.fill(); } x.globalAlpha = 1; };
+  const vign = (x, w, h, a = 0.55) => fill(x, w, h, radG(x, w / 2, h * 0.45, Math.max(w, h) * 0.75, [[0.35, 'rgba(0,0,0,0)'], [1, `rgba(0,0,0,${a})`]]));
+  const veil = (x, w, h, a) => fill(x, w, h, `rgba(0,0,0,${a})`); // 글자 잘 보이게
+  const planks = (x, w, h, R, s, cols, gap, grain, dir = 'v') => {
+    const pw = 46 * s;
+    for (let p = 0, i = 0; p < (dir === 'v' ? w : h); p += pw, i++) {
+      x.fillStyle = cols[i % cols.length]; dir === 'v' ? x.fillRect(p, 0, pw, h) : x.fillRect(0, p, w, pw);
+      x.strokeStyle = grain; x.lineWidth = 1 * s;
+      for (let k = 0; k < 6; k++) { x.globalAlpha = 0.25 + R() * 0.3; x.beginPath(); const o = p + R() * pw;
+        if (dir === 'v') { x.moveTo(o, 0); for (let y = 0; y <= h; y += 40 * s) x.lineTo(o + Math.sin(y / (60 * s) + k) * 3 * s, y); }
+        else { x.moveTo(0, o); for (let xx = 0; xx <= w; xx += 40 * s) x.lineTo(xx, o + Math.sin(xx / (60 * s) + k) * 3 * s); }
+        x.stroke(); }
+      x.globalAlpha = 1; x.fillStyle = gap; dir === 'v' ? x.fillRect(p, 0, 2 * s, h) : x.fillRect(0, p, w, 2 * s);
+      if (R() < 0.5) { const nx = dir === 'v' ? p + pw / 2 : R() * w, ny = dir === 'v' ? R() * h : p + pw / 2; x.fillStyle = gap; x.beginPath(); x.arc(nx, ny, 2.2 * s, 0, 7); x.fill(); }
+    }
+  };
+  const coin = (x, cx, cy, r) => { x.fillStyle = radG(x, cx - r * 0.3, cy - r * 0.3, r * 1.4, [[0, '#fff3c4'], [0.4, '#f2c14e'], [1, '#8a5a06']]); x.beginPath(); x.ellipse(cx, cy, r, r * 0.8, 0, 0, 7); x.fill(); x.strokeStyle = '#6a4204'; x.lineWidth = r * 0.12; x.stroke(); };
+  const skull = (x, cx, cy, r, col, eye) => {
+    x.fillStyle = col; x.beginPath(); x.arc(cx, cy, r, Math.PI * 0.95, Math.PI * 2.05); x.lineTo(cx + r * 0.62, cy + r * 0.75); x.lineTo(cx - r * 0.62, cy + r * 0.75); x.closePath(); x.fill();
+    x.fillRect(cx - r * 0.5, cy + r * 0.7, r, r * 0.35);
+    x.fillStyle = eye; [-1, 1].forEach((d) => { x.beginPath(); x.ellipse(cx + d * r * 0.38, cy + r * 0.05, r * 0.24, r * 0.28, 0, 0, 7); x.fill(); });
+    x.beginPath(); x.moveTo(cx, cy + r * 0.3); x.lineTo(cx - r * 0.12, cy + r * 0.55); x.lineTo(cx + r * 0.12, cy + r * 0.55); x.fill();
+    for (let k = -2; k <= 2; k++) x.fillRect(cx + k * r * 0.2 - r * 0.03, cy + r * 0.72, r * 0.06, r * 0.3);
+  };
+  const flame = (x, cx, cy, s, inner, outer) => {
+    x.save(); x.shadowColor = outer; x.shadowBlur = 18 * s;
+    x.fillStyle = outer; x.beginPath(); x.moveTo(cx, cy - 34 * s); x.bezierCurveTo(cx + 16 * s, cy - 14 * s, cx + 14 * s, cy + 6 * s, cx, cy + 10 * s); x.bezierCurveTo(cx - 14 * s, cy + 6 * s, cx - 16 * s, cy - 14 * s, cx, cy - 34 * s); x.fill();
+    x.fillStyle = inner; x.beginPath(); x.moveTo(cx, cy - 16 * s); x.bezierCurveTo(cx + 8 * s, cy - 4 * s, cx + 7 * s, cy + 6 * s, cx, cy + 8 * s); x.bezierCurveTo(cx - 7 * s, cy + 6 * s, cx - 8 * s, cy - 4 * s, cx, cy - 16 * s); x.fill(); x.restore();
+  };
+  const P = {
+    felt: (x, w, h, R, s) => {
+      fill(x, w, h, radG(x, w / 2, h * 0.4, Math.max(w, h) * 0.75, [[0, '#2f8a57'], [0.55, '#1d5e3c'], [1, '#0b2a1a']]));
+      speck(x, w, h, w * h / 60, R, ['rgba(0,0,0,.18)', 'rgba(255,255,255,.06)'], s, [0.3, 0.8]);
+      x.strokeStyle = 'rgba(242,193,78,.35)'; x.lineWidth = 2 * s; x.beginPath(); x.ellipse(w / 2, h * 0.5, w * 0.62, h * 0.56, 0, 0, 7); x.stroke();
+      vign(x, w, h, 0.6);
+    },
+    hanok: (x, w, h, R, s) => { planks(x, w, h, R, s, ['#9a6538', '#8a5a32', '#a06c3e', '#86552e'], '#4a2a14', '#5a3418'); veil(x, w, h, 0.22); vign(x, w, h, 0.55); },
+    deep: (x, w, h, R, s) => {
+      fill(x, w, h, lin(x, 0, 0, 0, h, [[0, '#1f6fa0'], [0.45, '#0b3360'], [1, '#020a1c']]));
+      x.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 7; i++) { const cx = w * (0.1 + R() * 0.8); x.fillStyle = lin(x, 0, 0, 0, h * 0.8, [[0, 'rgba(160,220,255,.16)'], [1, 'rgba(160,220,255,0)']]); x.beginPath(); x.moveTo(cx - 10 * s, 0); x.lineTo(cx + 18 * s, 0); x.lineTo(cx + 80 * s * (R() - 0.3), h * 0.85); x.lineTo(cx - 60 * s, h * 0.85); x.fill(); }
+      x.globalCompositeOperation = 'source-over';
+      x.strokeStyle = 'rgba(200,240,255,.45)'; for (let i = 0; i < 40; i++) { x.lineWidth = 1 * s; x.beginPath(); x.arc(R() * w, h * 0.2 + R() * h * 0.8, (1.5 + R() * 5) * s, 0, 7); x.stroke(); }
+      vign(x, w, h, 0.5);
+    },
+    sakura: (x, w, h, R, s) => {
+      fill(x, w, h, lin(x, 0, 0, 0, h, [[0, '#3a2258'], [0.6, '#24123c'], [1, '#12081e']]));
+      glow(x, w * 0.8, h * 0.12, 70 * s, 'rgba(255,240,220,.35)'); x.fillStyle = '#fff1dc'; x.beginPath(); x.arc(w * 0.8, h * 0.12, 22 * s, 0, 7); x.fill();
+      x.strokeStyle = '#2a1416'; x.lineWidth = 7 * s; x.lineCap = 'round'; x.beginPath(); x.moveTo(-10, h * 0.25); x.quadraticCurveTo(w * 0.25, h * 0.2, w * 0.45, h * 0.05); x.stroke();
+      x.lineWidth = 3 * s; x.beginPath(); x.moveTo(w * 0.2, h * 0.21); x.quadraticCurveTo(w * 0.3, h * 0.28, w * 0.38, h * 0.27); x.stroke();
+      for (let i = 0; i < 120; i++) { const px = R() * w, py = i < 50 ? R() * h * 0.3 : R() * h, r = (3 + R() * 4) * s; x.save(); x.translate(px, py); x.rotate(R() * 6); x.globalAlpha = 0.5 + R() * 0.5; x.fillStyle = ['#ffc0d6', '#ff9ec2', '#ffe1ec'][i % 3]; x.beginPath(); x.ellipse(0, 0, r, r * 0.6, 0, 0, 7); x.fill(); x.restore(); }
+      x.globalAlpha = 1; vign(x, w, h, 0.5);
+    },
+    neon: (x, w, h, R, s) => {
+      fill(x, w, h, lin(x, 0, 0, 0, h, [[0, '#0b0820'], [0.55, '#1a0b3a'], [1, '#05030f']]));
+      glow(x, w / 2, h * 0.55, w * 0.7, 'rgba(255,79,216,.25)');
+      const hz = h * 0.55; x.lineWidth = 1.5 * s; x.shadowBlur = 8 * s;
+      x.strokeStyle = 'rgba(255,79,216,.7)'; x.shadowColor = '#ff4fd8'; for (let i = 0; i < 14; i++) { const y = hz + (h - hz) * Math.pow(i / 13, 1.8); x.beginPath(); x.moveTo(0, y); x.lineTo(w, y); x.stroke(); }
+      x.strokeStyle = 'rgba(60,220,255,.7)'; x.shadowColor = '#3cdcff'; for (let i = -12; i <= 12; i++) { x.beginPath(); x.moveTo(w / 2 + i * 6 * s, hz); x.lineTo(w / 2 + i * w * 0.18, h); x.stroke(); }
+      x.shadowBlur = 0; x.fillStyle = lin(x, 0, hz - 90 * s, 0, hz, [[0, '#ffcf3c'], [1, '#ff2f8a']]); x.beginPath(); x.arc(w / 2, hz, 70 * s, Math.PI, 0); x.fill();
+      x.fillStyle = '#1a0b3a'; for (let i = 0; i < 6; i++) x.fillRect(w / 2 - 72 * s, hz - (8 + i * 11) * s, 144 * s, (2 + i * 0.6) * s);
+      speck(x, w, hz * 0.8, 60, R, ['#fff'], s, [0.4, 1.2]); veil(x, w, h, 0.18);
+    },
+    aurora: (x, w, h, R, s) => {
+      fill(x, w, h, lin(x, 0, 0, 0, h, [[0, '#04101e'], [1, '#0a1a2a']]));
+      speck(x, w, h, 160, R, ['#fff', '#cfe8ff'], s, [0.3, 1.3]);
+      x.globalCompositeOperation = 'lighter';
+      [['rgba(46,230,166,', 0.22], ['rgba(155,92,255,', 0.36], ['rgba(43,140,255,', 0.5]].forEach(([c, y0]) => {
+        for (let k = 0; k < 26; k++) { const y = h * y0 + Math.sin(k * 0.6 + y0 * 9) * 30 * s; const xx = (k / 25) * w; x.fillStyle = lin(x, 0, y - 120 * s, 0, y + 20 * s, [[0, c + '0)'], [0.75, c + '.35)'], [1, c + '0)']]); x.fillRect(xx - 12 * s, y - 120 * s, 26 * s, 140 * s); }
+      });
+      x.globalCompositeOperation = 'source-over';
+      x.fillStyle = '#03080c'; x.beginPath(); x.moveTo(0, h); for (let i = 0; i <= 12; i++) x.lineTo((i / 12) * w, h * 0.86 - (i % 2 ? 60 : 15) * s * (0.6 + R() * 0.6)); x.lineTo(w, h); x.fill();
+      vign(x, w, h, 0.45);
+    },
+    lava: (x, w, h, R, s) => {
+      fill(x, w, h, lin(x, 0, 0, 0, h, [[0, '#160302'], [0.6, '#2a0805'], [1, '#5a1405']]));
+      x.lineCap = 'round';
+      for (let i = 0; i < 26; i++) { let px = R() * w, py = R() * h; x.strokeStyle = '#ff6a00'; x.shadowColor = '#ff4000'; x.shadowBlur = 14 * s; x.lineWidth = (1 + R() * 2.5) * s; x.beginPath(); x.moveTo(px, py); for (let k = 0; k < 6; k++) { px += (R() - 0.5) * 70 * s; py += (R() - 0.3) * 50 * s; x.lineTo(px, py); } x.stroke(); }
+      x.shadowBlur = 0; glow(x, w / 2, h * 1.05, w * 0.9, 'rgba(255,110,0,.55)'); speck(x, w, h, 80, R, ['#ffb020', '#ff6a00'], s, [0.6, 1.8]); veil(x, w, h, 0.2); vign(x, w, h, 0.5);
+    },
+    hole: (x, w, h, R, s) => {
+      fill(x, w, h, '#05020c'); speck(x, w, h, 260, R, ['#fff', '#cbb8ff', '#ffd6a0'], s, [0.3, 1.3]);
+      const cx = w / 2, cy = h * 0.42, r = Math.min(w, h) * 0.18;
+      glow(x, cx, cy, r * 4, 'rgba(120,60,255,.35)');
+      x.save(); x.translate(cx, cy); x.rotate(-0.25); x.scale(1, 0.32);
+      for (let i = 0; i < 30; i++) { x.strokeStyle = `rgba(255,${150 + i * 3},${40 + i * 4},${0.5 - i * 0.015})`; x.lineWidth = 3 * s; x.beginPath(); x.arc(0, 0, r * (1.25 + i * 0.07), 0, 7); x.stroke(); }
+      x.restore(); x.fillStyle = '#000'; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill(); x.strokeStyle = '#ffb04a'; x.lineWidth = 2.5 * s; x.shadowColor = '#ff9d2e'; x.shadowBlur = 20 * s; x.stroke(); x.shadowBlur = 0;
+      x.save(); x.translate(cx, cy); x.rotate(-0.25); x.scale(1, 0.32); x.strokeStyle = 'rgba(255,200,120,.8)'; x.lineWidth = 4 * s; x.beginPath(); x.arc(0, 0, r * 1.35, 0.05, Math.PI - 0.05); x.stroke(); x.restore();
+      vign(x, w, h, 0.4);
+    },
+    macau: (x, w, h, R, s) => {
+      fill(x, w, h, lin(x, 0, 0, 0, h, [[0, '#1a1214'], [1, '#0a0606']]));
+      const g = 34 * s; x.strokeStyle = 'rgba(0,0,0,.55)'; x.lineWidth = 2 * s;
+      for (let k = -h; k < w + h; k += g) { x.beginPath(); x.moveTo(k, 0); x.lineTo(k + h, h); x.stroke(); x.beginPath(); x.moveTo(k, h); x.lineTo(k + h, 0); x.stroke(); }
+      x.strokeStyle = 'rgba(255,255,255,.05)'; x.lineWidth = 1 * s; for (let k = -h; k < w + h; k += g) { x.beginPath(); x.moveTo(k + 2 * s, 0); x.lineTo(k + h + 2 * s, h); x.stroke(); }
+      for (let yy = 0; yy < h + g; yy += g) for (let xx = (Math.round(yy / g) % 2) * g / 2; xx < w + g; xx += g) { x.fillStyle = radG(x, xx - 1, yy - 1, 3 * s, [[0, '#c9a24a'], [1, '#5a3a08']]); x.beginPath(); x.arc(xx, yy, 2.6 * s, 0, 7); x.fill(); }
+      glow(x, w / 2, -h * 0.05, w * 0.85, 'rgba(255,214,140,.32)');
+      for (let i = 0; i < 18; i++) { const a = Math.PI * (0.15 + (i / 17) * 0.7); const cx = w / 2 + Math.cos(a) * 60 * s, cy = h * 0.03 + Math.sin(a) * 26 * s; x.fillStyle = '#fff6d8'; x.shadowColor = '#ffd27a'; x.shadowBlur = 10 * s; x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + 3 * s, cy + 9 * s); x.lineTo(cx, cy + 14 * s); x.lineTo(cx - 3 * s, cy + 9 * s); x.fill(); }
+      x.shadowBlur = 0; const b = 10 * s; x.strokeStyle = lin(x, 0, 0, w, h, [[0, '#8a5a06'], [0.3, '#ffe08a'], [0.5, '#c9a24a'], [0.7, '#fff3c4'], [1, '#8a5a06']]); x.lineWidth = 4 * s; x.strokeRect(b, b, w - 2 * b, h - 2 * b); x.lineWidth = 1.5 * s; x.strokeRect(b + 7 * s, b + 7 * s, w - 2 * b - 14 * s, h - 2 * b - 14 * s);
+      vign(x, w, h, 0.45);
+    },
+    underground: (x, w, h, R, s) => {
+      fill(x, w, h, lin(x, 0, 0, 0, h, [[0, '#3a3c3e'], [1, '#1a1b1c']]));
+      speck(x, w, h, w * h / 30, R, ['rgba(0,0,0,.35)', 'rgba(255,255,255,.07)', 'rgba(80,70,60,.3)'], s, [0.3, 1.2]);
+      x.strokeStyle = 'rgba(0,0,0,.35)'; x.lineWidth = 2 * s; for (let yy = 140 * s; yy < h; yy += 140 * s) { x.beginPath(); x.moveTo(0, yy); x.lineTo(w, yy); x.stroke(); }
+      x.strokeStyle = 'rgba(0,0,0,.6)'; x.lineWidth = 1.2 * s; for (let i = 0; i < 6; i++) { let px = R() * w, py = R() * h; x.beginPath(); x.moveTo(px, py); for (let k = 0; k < 7; k++) { px += (R() - 0.5) * 40 * s; py += R() * 30 * s; x.lineTo(px, py); } x.stroke(); }
+      for (let k = 0; k < 6; k++) { x.fillStyle = `rgba(200,210,200,${0.05 + R() * 0.05})`; x.beginPath(); x.ellipse(R() * w, h * (0.3 + R() * 0.6), (60 + R() * 90) * s, (16 + R() * 20) * s, R(), 0, 7); x.fill(); }
+      glow(x, w / 2, 0, w * 0.75, 'rgba(160,255,230,.35)');
+      x.fillStyle = '#e8fff8'; x.shadowColor = '#8fffe0'; x.shadowBlur = 24 * s; x.fillRect(w * 0.25, 10 * s, w * 0.5, 7 * s); x.shadowBlur = 0; x.fillStyle = '#555'; x.fillRect(w * 0.23, 6 * s, w * 0.54, 4 * s);
+      veil(x, w, h, 0.25); vign(x, w, h, 0.7);
+    },
+    pirate: (x, w, h, R, s) => {
+      planks(x, w, h, R, s, ['#6a4526', '#5c3a1f', '#704a2a', '#563519'], '#22140a', '#3a2412', 'h');
+      x.strokeStyle = '#c9a26a'; x.lineWidth = 9 * s; x.setLineDash([12 * s, 4 * s]); x.strokeRect(12 * s, 12 * s, w - 24 * s, h - 24 * s); x.setLineDash([]);
+      x.strokeStyle = '#7a5a2a'; x.lineWidth = 2 * s; x.strokeRect(7 * s, 7 * s, w - 14 * s, h - 14 * s); x.strokeRect(17 * s, 17 * s, w - 34 * s, h - 34 * s);
+      for (let i = 0; i < 28; i++) { const cx = i < 14 ? w * (0.05 + R() * 0.3) : w * (0.65 + R() * 0.3), cy = h * (0.72 + R() * 0.22); coin(x, cx, cy, (6 + R() * 5) * s); }
+      for (let i = 0; i < 10; i++) coin(x, R() * w, R() * h * 0.6, (5 + R() * 3) * s);
+      veil(x, w, h, 0.2); vign(x, w, h, 0.6);
+    },
+    ice: (x, w, h, R, s) => {
+      fill(x, w, h, lin(x, 0, 0, w, h, [[0, '#6fb9e8'], [0.5, '#1f5f9a'], [1, '#0a2448']]));
+      for (let i = 0; i < 44; i++) { const cx = R() * w, cy = R() < 0.5 ? h * (0.8 + R() * 0.22) : R() * h * 0.18, hh = (40 + R() * 110) * s, ww = (8 + R() * 18) * s, a = (R() - 0.5) * 0.8; x.save(); x.translate(cx, cy); x.rotate(a + (cy < h / 2 ? Math.PI : 0)); x.fillStyle = lin(x, -ww, 0, ww, 0, [[0, 'rgba(255,255,255,.75)'], [0.5, 'rgba(170,225,255,.45)'], [1, 'rgba(90,160,220,.6)']]); x.beginPath(); x.moveTo(-ww, 0); x.lineTo(0, -hh); x.lineTo(ww, 0); x.closePath(); x.fill(); x.strokeStyle = 'rgba(255,255,255,.8)'; x.lineWidth = 1 * s; x.stroke(); x.restore(); }
+      x.strokeStyle = 'rgba(255,255,255,.18)'; x.lineWidth = 1 * s; for (let i = 0; i < 18; i++) { const cx = R() * w, cy = h * (0.25 + R() * 0.5), r = (6 + R() * 10) * s; for (let k = 0; k < 3; k++) { const a = k * Math.PI / 3; x.beginPath(); x.moveTo(cx - Math.cos(a) * r, cy - Math.sin(a) * r); x.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); x.stroke(); } }
+      for (const [fx, fy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) glow(x, w * fx, h * fy, w * 0.55, 'rgba(230,248,255,.45)'); speck(x, w, h, 160, R, ['#fff', '#dff6ff'], s, [0.4, 1.6]); veil(x, w, h, 0.22); vign(x, w, h, 0.3);
+    },
+    galaxy: (x, w, h, R, s) => {
+      fill(x, w, h, '#03020a');
+      x.save(); x.translate(w / 2, h / 2); x.rotate(-0.6); x.globalCompositeOperation = 'lighter';
+      [['rgba(150,80,255,.22)', 0], ['rgba(255,90,170,.16)', 30], ['rgba(80,160,255,.16)', -40]].forEach(([c, o]) => fill(x, w, h, 'rgba(0,0,0,0)') || (x.fillStyle = radG(x, o * s, 0, Math.max(w, h) * 0.6, [[0, c], [1, 'rgba(0,0,0,0)']]), x.save(), x.scale(1.8, 0.35), x.beginPath(), x.arc(o * s, 0, Math.max(w, h) * 0.6, 0, 7), x.fill(), x.restore()));
+      for (let i = 0; i < 900; i++) { const t = (R() - 0.5) * Math.max(w, h) * 1.6, d = (R() + R() + R() - 1.5) * 60 * s; x.globalAlpha = 0.3 + R() * 0.7; x.fillStyle = ['#fff', '#d8c8ff', '#ffe0f0'][i % 3]; x.fillRect(t, d, (0.6 + R()) * s, (0.6 + R()) * s); }
+      x.restore(); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
+      speck(x, w, h, 140, R, ['#fff'], s, [0.3, 1.2]);
+      const px = w * 0.8, py = h * 0.15, pr = 30 * s; x.fillStyle = radG(x, px - pr * 0.4, py - pr * 0.4, pr * 1.6, [[0, '#ffd6a0'], [0.6, '#c06a3a'], [1, '#3a1406']]); x.beginPath(); x.arc(px, py, pr, 0, 7); x.fill();
+      x.save(); x.translate(px, py); x.rotate(-0.35); x.scale(1, 0.28); x.strokeStyle = 'rgba(255,225,180,.75)'; x.lineWidth = 5 * s; x.beginPath(); x.arc(0, 0, pr * 1.7, 0.1, Math.PI - 0.1); x.stroke(); x.restore();
+      vign(x, w, h, 0.4);
+    },
+    cyber: (x, w, h, R, s) => {
+      fill(x, w, h, lin(x, 0, 0, 0, h, [[0, '#14082a'], [0.5, '#2a0a3a'], [1, '#07040e']]));
+      glow(x, w * 0.5, h * 0.5, w * 0.8, 'rgba(255,47,180,.18)');
+      [[0.42, '#160c24', 0.5], [0.55, '#0c0716', 0.8]].forEach(([top, col, lit]) => {
+        let xx = 0; while (xx < w) { const bw = (24 + R() * 46) * s, bh = h * (1 - top) * (0.5 + R() * 0.7); x.fillStyle = col; x.fillRect(xx, h - bh, bw - 2 * s, bh);
+          for (let wy = h - bh + 8 * s; wy < h - 6 * s; wy += 9 * s) for (let wx = xx + 4 * s; wx < xx + bw - 8 * s; wx += 7 * s) if (R() < 0.3 * lit) { x.fillStyle = ['#ffcf6a', '#6af0ff', '#ff6ad5'][(R() * 3) | 0]; x.globalAlpha = 0.5 + R() * 0.5; x.fillRect(wx, wy, 3 * s, 4 * s); x.globalAlpha = 1; }
+          xx += bw; }
+      });
+      [['#ff2fb0', 0.12, 0.62], ['#22e6ff', 0.7, 0.55], ['#ffe23a', 0.45, 0.7]].forEach(([c, fx, fy]) => { x.shadowColor = c; x.shadowBlur = 20 * s; x.strokeStyle = c; x.lineWidth = 3 * s; x.strokeRect(w * fx, h * fy, 40 * s, 16 * s); x.fillStyle = c; x.fillRect(w * fx + 6 * s, h * fy + 6 * s, 28 * s, 4 * s); });
+      x.shadowBlur = 0; x.strokeStyle = 'rgba(170,200,255,.28)'; x.lineWidth = 1 * s; for (let i = 0; i < 160; i++) { const px = R() * w, py = R() * h; x.beginPath(); x.moveTo(px, py); x.lineTo(px - 4 * s, py + 16 * s); x.stroke(); }
+      veil(x, w, h, 0.15); vign(x, w, h, 0.5);
+    },
+    palace: (x, w, h, R, s) => {
+      fill(x, w, h, lin(x, 0, 0, w, h, [[0, '#f3e2b0'], [0.5, '#d9b866'], [1, '#a8822e']]));
+      x.strokeStyle = 'rgba(120,80,20,.35)'; for (let i = 0; i < 22; i++) { x.lineWidth = (0.5 + R() * 1.5) * s; let px = R() * w, py = R() * h; x.beginPath(); x.moveTo(px, py); for (let k = 0; k < 8; k++) { px += (R() - 0.3) * 50 * s; py += (R() - 0.5) * 40 * s; x.lineTo(px, py); } x.stroke(); }
+      x.strokeStyle = 'rgba(255,255,255,.25)'; x.lineWidth = 1 * s; for (let gx = 0; gx < w; gx += 80 * s) { x.beginPath(); x.moveTo(gx, 0); x.lineTo(gx, h); x.stroke(); } for (let gy = 0; gy < h; gy += 80 * s) { x.beginPath(); x.moveTo(0, gy); x.lineTo(w, gy); x.stroke(); }
+      const cw = w * 0.62; x.fillStyle = lin(x, w / 2 - cw / 2, 0, w / 2 + cw / 2, 0, [[0, '#5a0a14'], [0.5, '#a3142a'], [1, '#5a0a14']]); x.fillRect(w / 2 - cw / 2, 0, cw, h);
+      x.fillStyle = '#f2c14e'; x.fillRect(w / 2 - cw / 2, 0, 5 * s, h); x.fillRect(w / 2 + cw / 2 - 5 * s, 0, 5 * s, h); x.fillStyle = '#8a5a06'; x.fillRect(w / 2 - cw / 2 + 8 * s, 0, 2 * s, h); x.fillRect(w / 2 + cw / 2 - 10 * s, 0, 2 * s, h);
+      x.strokeStyle = 'rgba(242,193,78,.35)'; x.lineWidth = 1.5 * s; for (let yy = 30 * s; yy < h; yy += 70 * s) { x.beginPath(); x.moveTo(w / 2, yy - 18 * s); x.lineTo(w / 2 + 18 * s, yy); x.lineTo(w / 2, yy + 18 * s); x.lineTo(w / 2 - 18 * s, yy); x.closePath(); x.stroke(); }
+      x.globalCompositeOperation = 'lighter'; for (let i = 0; i < 9; i++) { const a = -Math.PI / 2 + (i - 4) * 0.16; x.fillStyle = 'rgba(255,230,160,.07)'; x.beginPath(); x.moveTo(w / 2, -20 * s); x.lineTo(w / 2 + Math.cos(a - 0.04) * h * 1.3, -20 * s - Math.sin(a - 0.04) * -h * 1.3); x.lineTo(w / 2 + Math.cos(a + 0.04) * h * 1.3, -20 * s - Math.sin(a + 0.04) * -h * 1.3); x.fill(); }
+      x.globalCompositeOperation = 'source-over'; speck(x, w, h, 60, R, ['#fff6c8'], s, [0.5, 1.6]); veil(x, w, h, 0.42); vign(x, w, h, 0.5);
+    },
+    dragon: (x, w, h, R, s) => {
+      fill(x, w, h, lin(x, 0, 0, 0, h, [[0, '#0a0606'], [0.6, '#1a0a06'], [1, '#2a0a04']]));
+      x.fillStyle = '#050303'; x.beginPath(); x.moveTo(0, 0); for (let i = 0; i <= 10; i++) x.lineTo((i / 10) * w, (14 + R() * 50) * s); x.lineTo(w, 0); x.fill();
+      x.beginPath(); x.moveTo(0, 0); for (let i = 0; i <= 8; i++) x.lineTo((30 + R() * 50) * s, (i / 8) * h); x.lineTo(0, h); x.fill(); x.beginPath(); x.moveTo(w, 0); for (let i = 0; i <= 8; i++) x.lineTo(w - (30 + R() * 50) * s, (i / 8) * h); x.lineTo(w, h); x.fill();
+      glow(x, w / 2, h * 1.02, w * 0.75, 'rgba(255,90,0,.6)');
+      x.fillStyle = lin(x, 0, h * 0.88, 0, h, [[0, '#ff8a1a'], [1, '#c02a00']]); x.beginPath(); x.moveTo(0, h); for (let i = 0; i <= 14; i++) x.lineTo((i / 14) * w, h * 0.9 + Math.sin(i * 1.3) * 6 * s); x.lineTo(w, h); x.fill();
+      for (const side of [0.16, 0.84]) for (let i = 0; i < 26; i++) coin(x, w * side + (R() - 0.5) * 80 * s, h * 0.86 - Math.pow(R(), 2) * 60 * s, (5 + R() * 4) * s);
+      [[0.36, '#ff2020'], [0.64, '#2a8cff']].forEach(([fx, c]) => { glow(x, w * fx, h * 0.1, 40 * s, c.replace('#', 'rgba(') && (c === '#ff2020' ? 'rgba(255,40,40,.45)' : 'rgba(42,140,255,.45)')); x.fillStyle = c; x.shadowColor = c; x.shadowBlur = 16 * s; x.beginPath(); x.ellipse(w * fx, h * 0.1, 14 * s, 5 * s, fx < 0.5 ? 0.25 : -0.25, 0, 7); x.fill(); x.fillStyle = '#000'; x.fillRect(w * fx - 1.5 * s, h * 0.1 - 5 * s, 3 * s, 10 * s); });
+      x.shadowBlur = 0; speck(x, w, h, 50, R, ['#ffb020', '#ff6a00'], s, [0.5, 1.6]); vign(x, w, h, 0.45);
+    },
+    war: (x, w, h, R, s) => {
+      fill(x, w, h, lin(x, 0, 0, 0, h, [[0, '#3a332a'], [0.5, '#2a241c'], [1, '#1a120a']]));
+      for (let k = 0; k < 14; k++) { x.fillStyle = `rgba(${90 + R() * 40},${80 + R() * 30},${70 + R() * 20},${0.12 + R() * 0.12})`; x.beginPath(); x.ellipse(R() * w, R() * h * 0.7, (60 + R() * 120) * s, (30 + R() * 50) * s, R(), 0, 7); x.fill(); }
+      for (let k = 0; k < 5; k++) { const cx = R() * w, cy = h * (0.4 + R() * 0.5), r = (18 + R() * 26) * s; x.fillStyle = radG(x, cx, cy, r, [[0, '#0e0a06'], [0.7, '#241a10'], [1, 'rgba(0,0,0,0)']]); x.beginPath(); x.ellipse(cx, cy, r, r * 0.45, 0, 0, 7); x.fill(); }
+      glow(x, w * 0.2, h * 1.02, w * 0.6, 'rgba(255,100,20,.45)'); glow(x, w * 0.85, h * 0.98, w * 0.45, 'rgba(255,70,10,.4)');
+      for (const fx of [0.12, 0.3, 0.8, 0.92]) flame(x, w * fx, h * 0.96, s * (0.9 + R() * 0.6), '#ffd27a', '#ff5a00');
+      x.strokeStyle = '#151210'; x.lineWidth = 1.6 * s; [h * 0.82, h * 0.86].forEach((yy, j) => { x.beginPath(); for (let xx = 0; xx <= w; xx += 6 * s) x.lineTo(xx, yy + Math.sin(xx / (14 * s) + j) * 3 * s); x.stroke(); for (let xx = 10 * s; xx < w; xx += 26 * s) { x.beginPath(); x.moveTo(xx - 4 * s, yy - 4 * s); x.lineTo(xx + 4 * s, yy + 4 * s); x.moveTo(xx + 4 * s, yy - 4 * s); x.lineTo(xx - 4 * s, yy + 4 * s); x.stroke(); } });
+      x.fillStyle = '#151210'; for (const fx of [0.08, 0.5, 0.94]) x.fillRect(w * fx, h * 0.78, 3 * s, h * 0.12);
+      speck(x, w, h, 90, R, ['#ffb020', '#ff6a00', '#ffd27a'], s, [0.5, 1.5]); veil(x, w, h, 0.15); vign(x, w, h, 0.6);
+    },
+    skull: (x, w, h, R, s) => {
+      fill(x, w, h, '#121214');
+      const t = 70 * s; for (let yy = 0; yy < h; yy += t) for (let xx = ((yy / t) % 2) * t / 2 - t; xx < w; xx += t) { const v = 22 + R() * 14; x.fillStyle = `rgb(${v},${v},${v + 4})`; x.fillRect(xx + 2 * s, yy + 2 * s, t - 4 * s, t - 4 * s); }
+      for (let i = 0; i < 9; i++) skull(x, R() * w, R() * h, (12 + R() * 10) * s, 'rgba(200,200,190,.10)', 'rgba(0,0,0,.25)');
+      skull(x, w / 2, h * 0.11, 26 * s, 'rgba(225,220,200,.85)', '#0a0a0a');
+      [[-1], [1]].forEach(([d]) => { glow(x, w / 2 + d * 9.5 * s, h * 0.11 + 1.5 * s, 10 * s, 'rgba(80,255,120,.9)'); });
+      for (const [fx, fy] of [[0.1, 0.25], [0.9, 0.25], [0.1, 0.92], [0.9, 0.92]]) { glow(x, w * fx, h * fy, 70 * s, 'rgba(60,255,120,.22)'); flame(x, w * fx, h * fy, s, '#d8ffe0', '#29ff7a'); }
+      speck(x, w, h, 60, R, ['#7aff9e'], s, [0.4, 1.3]); veil(x, w, h, 0.1); vign(x, w, h, 0.6);
+    },
+  };
+  const cache = {};
+  function draw(id, w, h, s) {
+    const key = `${id}:${w}x${h}`; if (cache[key]) return cache[key];
+    const f = P[id]; if (!f) return '';
+    try { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); f(x, w, h, rng(id.length * 7919 + 17), s); return (cache[key] = c.toDataURL('image/jpeg', 0.86)); } catch { return ''; }
+  }
+  return {
+    has: (id) => !!P[id],
+    page(id) { const d = Math.min(2, window.devicePixelRatio || 1), w = Math.round(Math.min(innerWidth, 900) * d), h = Math.round(innerHeight * d); return draw(id, w, h, d); },
+    prev(id) { return draw(id, 320, 120, 0.7); },
+  };
+})();
+// 테이블 세트: 칩 + 테이블 + 캐릭터, 따로 살 때보다 20% 싸게 (가진 건 값에서 빠짐)
+const SET_OFF = 0.2;
+[['macau', '마카오 VIP 세트', 'gold', 'macau', 'dealer'], ['underground', '지하 도박장 세트', 'silver', 'underground', 'pawn'],
+ ['pirate', '해적 세트', 'ruby', 'pirate', 'horse'], ['ice', '얼음 궁전 세트', 'diamond', 'ice', 'nerd'],
+ ['galaxy', '은하수 세트', 'star', 'galaxy', 'alien'], ['cyber', '사이버펑크 세트', 'aurora', 'cyber', 'coin'],
+ ['war', '전쟁터 세트', 'lava', 'war', 'alpha'], ['skull', '해골 무덤 세트', 'hole', 'skull', 'overtime'],
+ ['palace', '황금 왕궁 세트', 'pinkdia', 'palace', 'heir'], ['dragon', '용의 둥지 세트', 'bdragon', 'dragon', 'tazza']]
+  .forEach(([id, name, chip, table, ch]) => { BUNDLES['set_' + id] = { name, set: true, give: { chips: [chip], tables: [table], chars: [ch] } }; });
+// 묶음 값: 이미 가진 건 빼고 계산
+function bundleCost(id, p = ONPROFILE) {
+  const b = BUNDLES[id], g = b.give, I = inv(p);
+  if (!b.set) return { price: b.price, was: b.was, left: 1 };
+  let was = 0, left = 0;
+  for (const c of g.chips || []) if (!I.chips.includes(c)) { was += SKINS[c].price; left++; }
+  for (const t of g.tables || []) if (!I.tables.includes(t)) { was += TABLES[t].price; left++; }
+  for (const c of g.chars || []) if (!I.chars.includes(c)) { was += CHARS[c].price; left++; }
+  return { price: Math.round(was * (1 - SET_OFF) / 10) * 10, was, left };
+}
+const bundleDesc = (b) => b.desc || [...(b.give.chips || []).map((c) => SKINS[c].name + ' 칩'), ...(b.give.tables || []).map((t) => TABLES[t].name), ...(b.give.chars || []).map((c) => CHARS[c].name)].join(' + ');
 const FREE = { chips: ['basic', 'red'], tables: ['burgundy'], chars: ['gambler'] };
 const gradeRank = (g) => ['일반', '희귀', '영웅', '전설', '신화'].indexOf(g);
 // 지금 게임의 꾸미기 (칩 모양·캐릭터). A/B 기준
@@ -2540,7 +2773,7 @@ const inv = (p = ONPROFILE) => {
   return { chips: [...FREE.chips, ...(i.chips || [])], tables: [...FREE.tables, ...(i.tables || [])], chars: [...FREE.chars, ...(i.chars || [])], items: { ...(i.items || {}) } };
 };
 const eq = (p = ONPROFILE) => ({ chip: 'basic', table: 'burgundy', char: 'gambler', ...((p && p.eq) || {}) });
-function applyTable(id) { document.body.dataset.tb = id && id !== 'burgundy' ? id : ''; }
+function applyTable(id) { const on = id && id !== 'burgundy'; document.body.dataset.tb = on ? id : ''; const u = on && TB_ART.has(id) ? TB_ART.page(id) : ''; document.body.style.setProperty('--tbimg', u ? `url(${u})` : 'none'); }
 
 // ---------- 로그인 공용 (AI 적립·상점) ----------
 async function needLogin(next, why) {
@@ -2605,10 +2838,13 @@ function renderShop(net, msg = '') {
   let grid = '';
   if (SHOP_TAB === 'chips') grid = Object.entries(SKINS).filter(([id]) => id !== 'basic' || true).sort((a, b) => a[1].price - b[1].price)
     .map(([id, c]) => shopCard({ id, kind: 'chips', ...c, img: `<div class="sprev"><i class="chip big sk-${id}"></i><i class="chip big sk-${id}"></i><i class="chip big sk-${id}"></i></div>`, sub: c.dragon ? '이기면 용이 불을 뿜어요' : gradeRank(c.grade) >= 2 ? '반짝이는 효과' : '' })).join('');
-  if (SHOP_TAB === 'tables') grid = Object.entries(TABLES).map(([id, c]) => shopCard({ id, kind: 'tables', ...c, img: `<div class="tprev tb-${id}"></div>` })).join('');
+  if (SHOP_TAB === 'tables') grid = Object.entries(TABLES).map(([id, c]) => shopCard({ id, kind: 'tables', ...c, img: `<div class="tprev tb-${id}"${TB_ART.has(id) ? ` style="background:url(${TB_ART.prev(id)}) center/cover"` : ''}></div>` })).join('');
   if (SHOP_TAB === 'chars') grid = CHAR_ORDER.map((id) => { const c = CHARS[id]; return shopCard({ id, kind: 'chars', ...c, img: pxTag(id, 84, GRADE_BG[c.grade]), sub: '"' + c.line + '"' }); }).join('');
   if (SHOP_TAB === 'items') grid = Object.entries(ITEMS).map(([id, c]) => shopCard({ id, kind: 'items', name: c.name, grade: '일반', price: c.price, img: `<div class="iprev">${ITEM_ICON[id]}</div>`, sub: c.desc })).join('');
-  if (SHOP_TAB === 'bundles') grid = Object.entries(BUNDLES).map(([id, b]) => `<div class="scard wide"><b>${esc(b.name)}</b><span class="ss">${esc(b.desc)}</span><span class="ss"><s>${fmt(b.was)}</s> → <b class="gold">${fmt(b.price)}칩</b> (40% 할인)</span><button class="sbtn buy" data-k="bundles" data-id="${id}">꾸러미 사기</button></div>`).join('');
+  if (SHOP_TAB === 'bundles') grid = Object.entries(BUNDLES).map(([id, b]) => { const c = bundleCost(id, p); const g = b.give;
+    const pics = `<div class="bprev">${(g.tables || []).map((t) => `<div class="tprev"${TB_ART.has(t) ? ` style="background:url(${TB_ART.prev(t)}) center/cover"` : ''}></div>`).join('')}<div class="bfront">${(g.chips || []).map((k) => `<i class="chip big sk-${k}"></i>`).join('')}${(g.chars || []).map((k) => pxTag(k, 48, GRADE_BG[CHARS[k].grade])).join('')}</div></div>`;
+    const btn = !c.left ? `<button class="sbtn on" disabled>다 가지고 있어요</button>` : `<button class="sbtn buy" data-k="bundles" data-id="${id}">${fmt(c.price)}칩에 사기</button>`;
+    return `<div class="scard wide">${b.set ? pics : ''}<b>${esc(b.name)}</b><span class="ss">${esc(bundleDesc(b))}</span>${c.left ? `<span class="ss"><s>${fmt(c.was)}</s> → <b class="gp">${fmt(c.price)}칩</b> (${Math.round((1 - c.price / c.was) * 100)}% 할인)</span>` : ''}${btn}</div>`; }).join('');
   app.innerHTML = `<button class="homebtn sm" id="gHome2">⌂ 메인으로</button>
     <div class="shop-top"><h1>상점</h1><div class="wallet">지갑 <b>${fmt(p.chips || 0)}</b>칩</div></div>
     ${msg ? `<div class="note">${esc(msg)}</div>` : ''}
@@ -2620,7 +2856,7 @@ function renderShop(net, msg = '') {
   app.querySelectorAll('.sbtn.eq').forEach((b) => b.onclick = () => equip(net, b.dataset.k, b.dataset.id));
   app.querySelectorAll('.sbtn.buy').forEach((b) => b.onclick = () => buy(net, b.dataset.k, b.dataset.id));
 }
-function priceOf(kind, id) { return kind === 'chips' ? SKINS[id].price : kind === 'tables' ? TABLES[id].price : kind === 'chars' ? CHARS[id].price : kind === 'items' ? ITEMS[id].price : BUNDLES[id].price; }
+function priceOf(kind, id) { return kind === 'chips' ? SKINS[id].price : kind === 'tables' ? TABLES[id].price : kind === 'chars' ? CHARS[id].price : kind === 'items' ? ITEMS[id].price : bundleCost(id).price; }
 function nameOf(kind, id) { return (kind === 'chips' ? SKINS[id] : kind === 'tables' ? TABLES[id] : kind === 'chars' ? CHARS[id] : kind === 'items' ? ITEMS[id] : BUNDLES[id]).name; }
 async function buy(net, kind, id) {
   const price = priceOf(kind, id);
@@ -2631,11 +2867,14 @@ async function buy(net, kind, id) {
       const u = await t.get('users/' + ONUSER.uid); if (!u) { res = '계정을 찾지 못했어요'; return; }
       if (u.chips < price) { res = `칩이 모자라요 (필요 ${fmt(price)}, 지갑 ${fmt(u.chips)})`; return; }
       const i = { chips: [], tables: [], chars: [], items: {}, ...(u.inv || {}) };
-      const up = { chips: u.chips - price };
+      const cost = kind === 'bundles' ? bundleCost(id, u).price : price;
+      if (kind === 'bundles' && !bundleCost(id, u).left) { res = '이미 다 가지고 있어요'; return; }
+      if (u.chips < cost) { res = `칩이 모자라요 (필요 ${fmt(cost)}, 지갑 ${fmt(u.chips)})`; return; }
+      const up = { chips: u.chips - cost };
       if (kind === 'items') { i.items = { ...i.items, [id]: (i.items[id] || 0) + 1 }; }
       else if (kind === 'bundles') {
         const g = BUNDLES[id].give;
-        for (const k of ['chips', 'tables']) i[k] = [...new Set([...(i[k] || []), ...(g[k] || [])])];
+        for (const k of ['chips', 'tables', 'chars']) i[k] = [...new Set([...(i[k] || []), ...(g[k] || [])])];
         i.items = { ...i.items }; for (const [k, n] of Object.entries(g.items || {})) i.items[k] = (i.items[k] || 0) + n;
       } else { if ((i[kind] || []).includes(id)) { res = '이미 가지고 있어요'; return; } i[kind] = [...(i[kind] || []), id]; }
       up.inv = i; t.update('users/' + ONUSER.uid, up); res = 'ok';
