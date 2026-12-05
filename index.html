@@ -241,6 +241,8 @@
   .chip.sk-lava::before { background:radial-gradient(circle,rgba(255,140,0,.55),transparent 70%); animation:lavaP 1.4s ease-in-out infinite; }
   .chip.sk-star::before { background:radial-gradient(circle at 25% 40%,#fff 0 .025em,transparent .04em),radial-gradient(circle at 72% 30%,#fff 0 .02em,transparent .035em),radial-gradient(circle at 60% 75%,#fff 0 .025em,transparent .04em); animation:twinkle 1.6s ease-in-out infinite; }
   .chip:is(.sk-bdragon,.sk-wdragon)::before { animation:skSheen 2.6s ease-in-out infinite; }
+  .ring { position:relative; background:none !important; } .ring .rsv { position:absolute; inset:0; width:100%; height:100%; }
+  .ring .rp { stroke-dashoffset:calc((1 - var(--p)) * 138.2px); transition:stroke-dashoffset .2s; } .ring.low .rp { stroke:#ff6b61; } .ring .timer { position:relative; }
   @keyframes skSheen { 0%,35% { background-position:120% 0; } 75%,100% { background-position:-20% 0; } }
   @keyframes skAur { to { filter:hue-rotate(360deg); } }
   @keyframes vortex { 0% { transform:rotate(0) scale(.9); } 50% { transform:rotate(-180deg) scale(1.08); } 100% { transform:rotate(-360deg) scale(.9); } }
@@ -1054,7 +1056,7 @@ function header(extra = '', showRound = G.round + 1, ch = G.chips) {
   const pct = (n) => Math.min(100, (n / G.target) * 100);
   return `<button class="homebtn sm" id="gHome">⌂ 메인으로</button><div class="top">
     <div class="score me"><span class="who">${pxTag(AV[ME], 26)}나</span><b id="sc-${ME}">${ch[ME]}</b><div class="bar"><i id="bar-${ME}" style="width:${pct(ch[ME])}%"></i></div></div>
-    <div class="mid-info"><div class="ring" id="ring"><span id="timer" class="timer"></span></div>${G.phase === 'overtime' ? '연장전' : showRound + '라운드'} · 목표 ${G.target}</div>
+    <div class="mid-info"><div class="ring" id="ring"><svg class="rsv" viewBox="0 0 50 50"><circle cx="25" cy="25" r="22" fill="none" stroke="#3a2a22" stroke-width="5"/><circle class="rp" cx="25" cy="25" r="22" fill="none" stroke="#c9a24a" stroke-width="5" stroke-dasharray="138.2" transform="rotate(-90 25 25)"/></svg><span id="timer" class="timer"></span></div>${G.phase === 'overtime' ? '연장전' : showRound + '라운드'} · 목표 ${G.target}</div>
     <div class="score ai"><span class="who">${oppName()}${pxTag(AV[AI], 26)}</span><b id="sc-${AI}">${ch[AI]}</b><div class="bar"><i id="bar-${AI}" style="width:${pct(ch[AI])}%"></i></div></div>
   </div>${extra}`;
 }
@@ -2442,20 +2444,106 @@ function pxRows(id) {
 }
 const PX_CACHE = {};
 // 캐릭터 그림 (dataURL). bg: 배경색 (없으면 투명)
+// ---------- 캔버스처럼 그리면 SVG 도형으로 바꿔 주는 도구 ----------
+// 삼성 인터넷 다크 모드는 CSS 색·일반 그림·캔버스는 어둡게 바꾸지만 SVG 도형은 그대로 둠
+function SvgCtx(w, h) {
+  const out = [], defs = [], filt = {}; let gid = 0;
+  const M0 = [1, 0, 0, 1, 0, 0];
+  const mul = (a, b) => [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3], a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]];
+  const r2 = (n) => Math.round(n * 100) / 100;
+  let st = { m: M0, fillStyle: '#000', strokeStyle: '#000', lineWidth: 1, globalAlpha: 1, gco: 'source-over', shadowBlur: 0, shadowColor: 'rgba(0,0,0,0)', lineCap: 'butt', dash: [] };
+  const stack = []; let d = '', pm = M0, cur = null, start = null;
+  const hex = (c) => { const m = /^#([0-9a-f]{6})$/i.exec(c); return m ? [0, 2, 4].map((i) => parseInt(m[1].substr(i, 2), 16)) : null; };
+  const mix = (a, b, t) => { const A = hex(a), B = hex(b); if (!A || !B) return a; return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(',')})`; };
+  const paint = (p) => {
+    if (typeof p === 'string') return p;
+    const id = 'g' + (gid++), stops = p.stops.map(([o, c]) => `<stop offset="${r2(o)}" stop-color="${c}"/>`).join('');
+    if (p.type === 'lin') defs.push(`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${r2(p.a[0])}" y1="${r2(p.a[1])}" x2="${r2(p.a[2])}" y2="${r2(p.a[3])}">${stops}</linearGradient>`);
+    else if (p.type === 'rad') defs.push(`<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${r2(p.a[3])}" cy="${r2(p.a[4])}" r="${r2(p.a[5])}" fx="${r2(p.a[0])}" fy="${r2(p.a[1])}">${stops}</radialGradient>`);
+    else return p.stops[0] ? p.stops[0][1] : '#000';
+    return `url(#${id})`;
+  };
+  const attrs = () => {
+    let a = '';
+    const m = st.m; if (m !== M0 && m.join() !== M0.join()) a += ` transform="matrix(${m.map(r2).join(' ')})"`;
+    if (st.globalAlpha < 1) a += ` opacity="${r2(st.globalAlpha)}"`;
+    if (st.gco === 'lighter') a += ' style="mix-blend-mode:screen"';
+    if (st.shadowBlur > 0 && !/,\s*0\)$/.test(st.shadowColor)) {
+      const k = st.shadowColor + '|' + st.shadowBlur;
+      if (!filt[k]) { filt[k] = 'f' + Object.keys(filt).length; defs.push(`<filter id="${filt[k]}" filterUnits="userSpaceOnUse" x="${-w}" y="${-h}" width="${3 * w}" height="${3 * h}"><feDropShadow dx="0" dy="0" stdDeviation="${r2(st.shadowBlur / 2)}" flood-color="${st.shadowColor}"/></filter>`); }
+      a += ` filter="url(#${filt[k]})"`;
+    }
+    return a;
+  };
+  // 원뿔 그라데이션: 쐐기 여러 개로
+  const conicFill = (g, x0, y0, ww, hh) => {
+    const n = 90, R = Math.hypot(ww, hh), [cx, cy] = g.c, from = g.from, S = g.stops;
+    let s = '';
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n; let k = 0; while (k < S.length - 2 && S[k + 1][0] < t) k++;
+      const [o0, c0] = S[k], [o1, c1] = S[k + 1] || S[k]; const col = mix(c0, c1, o1 > o0 ? (t - o0) / (o1 - o0) : 0);
+      const a0 = from + (i / n) * Math.PI * 2, a1 = from + ((i + 1.02) / n) * Math.PI * 2;
+      s += `<path d="M${r2(cx)} ${r2(cy)}L${r2(cx + Math.cos(a0) * R)} ${r2(cy + Math.sin(a0) * R)}L${r2(cx + Math.cos(a1) * R)} ${r2(cy + Math.sin(a1) * R)}Z" fill="${col}"/>`;
+    }
+    const id = 'c' + (gid++); defs.push(`<clipPath id="${id}"><rect x="${r2(x0)}" y="${r2(y0)}" width="${r2(ww)}" height="${r2(hh)}"/></clipPath>`);
+    out.push(`<g clip-path="url(#${id})"${attrs()}>${s}</g>`);
+  };
+  const arcPath = (cx, cy, rx, ry, rot, a0, a1, ccw) => {
+    let sweep = a1 - a0;
+    if (!ccw) { if (sweep < 0) sweep = (sweep % (2 * Math.PI)) + 2 * Math.PI; if (sweep > 2 * Math.PI) sweep = 2 * Math.PI; }
+    else { if (sweep > 0) sweep = (sweep % (2 * Math.PI)) - 2 * Math.PI; if (sweep < -2 * Math.PI) sweep = -2 * Math.PI; }
+    const pt = (a) => { const x = rx * Math.cos(a), y = ry * Math.sin(a); return [cx + x * Math.cos(rot) - y * Math.sin(rot), cy + x * Math.sin(rot) + y * Math.cos(rot)]; };
+    const p0 = pt(a0); d += (cur ? 'L' : 'M') + r2(p0[0]) + ' ' + r2(p0[1]); if (!cur) start = p0;
+    const parts = Math.ceil(Math.abs(sweep) / Math.PI) || 1;
+    for (let i = 1; i <= parts; i++) { const p = pt(a0 + (sweep * i) / parts); d += `A${r2(rx)} ${r2(ry)} ${r2(rot * 180 / Math.PI)} 0 ${sweep > 0 ? 1 : 0} ${r2(p[0])} ${r2(p[1])}`; cur = p; }
+  };
+  const x = {
+    canvas: { width: w, height: h },
+    get fillStyle() { return st.fillStyle; }, set fillStyle(v) { st.fillStyle = v; },
+    get strokeStyle() { return st.strokeStyle; }, set strokeStyle(v) { st.strokeStyle = v; },
+    get lineWidth() { return st.lineWidth; }, set lineWidth(v) { st.lineWidth = v; },
+    get globalAlpha() { return st.globalAlpha; }, set globalAlpha(v) { st.globalAlpha = v; },
+    get globalCompositeOperation() { return st.gco; }, set globalCompositeOperation(v) { st.gco = v; },
+    get shadowBlur() { return st.shadowBlur; }, set shadowBlur(v) { st.shadowBlur = v; },
+    get shadowColor() { return st.shadowColor; }, set shadowColor(v) { st.shadowColor = v; },
+    get lineCap() { return st.lineCap; }, set lineCap(v) { st.lineCap = v; },
+    setLineDash(a) { st.dash = a; },
+    save() { stack.push({ ...st }); }, restore() { if (stack.length) st = stack.pop(); },
+    translate(a, b) { st.m = mul(st.m, [1, 0, 0, 1, a, b]); }, rotate(t) { const c = Math.cos(t), s = Math.sin(t); st.m = mul(st.m, [c, s, -s, c, 0, 0]); }, scale(a, b) { st.m = mul(st.m, [a, 0, 0, b, 0, 0]); },
+    createLinearGradient(...a) { const g = { type: 'lin', a, stops: [] }; g.addColorStop = (o, c) => g.stops.push([o, c]); return g; },
+    createRadialGradient(...a) { const g = { type: 'rad', a, stops: [] }; g.addColorStop = (o, c) => g.stops.push([o, c]); return g; },
+    createConicGradient(from, cx, cy) { const g = { type: 'conic', from, c: [cx, cy], stops: [] }; g.addColorStop = (o, c) => g.stops.push([o, c]); return g; },
+    beginPath() { d = ''; cur = null; start = null; pm = st.m; },
+    moveTo(a, b) { d += `M${r2(a)} ${r2(b)}`; cur = start = [a, b]; },
+    lineTo(a, b) { d += (cur ? 'L' : 'M') + `${r2(a)} ${r2(b)}`; if (!cur) start = [a, b]; cur = [a, b]; },
+    quadraticCurveTo(a, b, c, e) { d += `Q${r2(a)} ${r2(b)} ${r2(c)} ${r2(e)}`; cur = [c, e]; },
+    bezierCurveTo(a, b, c, e, f, g) { d += `C${r2(a)} ${r2(b)} ${r2(c)} ${r2(e)} ${r2(f)} ${r2(g)}`; cur = [f, g]; },
+    arc(cx, cy, r, a0, a1, ccw) { arcPath(cx, cy, r, r, 0, a0, a1, ccw); },
+    ellipse(cx, cy, rx, ry, rot, a0, a1, ccw) { arcPath(cx, cy, rx, ry, rot, a0, a1, ccw); },
+    closePath() { if (cur) { d += 'Z'; cur = start; } },
+    fill() { if (!d) return; const sm = st.m; st.m = pm; if (st.fillStyle && st.fillStyle.type === 'conic') { out.push(`<g clip-path="url(#${(() => { const id = 'p' + (gid++); defs.push(`<clipPath id="${id}"><path d="${d}"/></clipPath>`); return id; })()})">`); conicFill(st.fillStyle, 0, 0, w, h); out.push('</g>'); } else out.push(`<path d="${d}" fill="${paint(st.fillStyle)}"${attrs()}/>`); st.m = sm; },
+    stroke() { if (!d) return; const sm = st.m; st.m = pm; out.push(`<path d="${d}" fill="none" stroke="${paint(st.strokeStyle)}" stroke-width="${r2(st.lineWidth)}"${st.lineCap !== 'butt' ? ` stroke-linecap="${st.lineCap}"` : ''}${st.dash.length ? ` stroke-dasharray="${st.dash.map(r2).join(' ')}"` : ''}${attrs()}/>`); st.m = sm; },
+    fillRect(a, b, c, e) { if (st.fillStyle && st.fillStyle.type === 'conic') return conicFill(st.fillStyle, a, b, c, e); out.push(`<rect x="${r2(a)}" y="${r2(b)}" width="${r2(c)}" height="${r2(e)}" fill="${paint(st.fillStyle)}"${attrs()}/>`); },
+    strokeRect(a, b, c, e) { out.push(`<rect x="${r2(a)}" y="${r2(b)}" width="${r2(c)}" height="${r2(e)}" fill="none" stroke="${paint(st.strokeStyle)}" stroke-width="${r2(st.lineWidth)}"${st.dash.length ? ` stroke-dasharray="${st.dash.map(r2).join(' ')}"` : ''}${attrs()}/>`); },
+    clearRect() {}, drawImage() {},
+  };
+  x.svg = (aspect = 'xMidYMid slice') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" preserveAspectRatio="${aspect}"><defs>${defs.join('')}</defs>${out.join('')}</svg>`;
+  return x;
+}
+const svgURL = (s) => 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(s)));
 function pxImg(id, bg = null) {
   const key = id + '|' + bg;
   if (PX_CACHE[key]) return PX_CACHE[key];
   const c = CHARS[id] || CHARS.gambler, col = { ...PX_COL, ...c.col }, rows = pxRows(id);
-  const cv = document.createElement('canvas'); cv.width = 28; cv.height = 30;
-  const x = cv.getContext('2d');
-  if (bg) { x.fillStyle = bg; x.fillRect(0, 0, 28, 30); }
-  rows.forEach((r, y) => [...r].forEach((ch, i) => { if (ch !== '.' && col[ch]) { x.fillStyle = col[ch]; x.fillRect(i + 2, y + 1, 1, 1); } }));
-  return (PX_CACHE[key] = cv.toDataURL());
+  // SVG 사각형으로 (다크 모드가 색을 못 바꿈). 같은 색이 이어지면 한 칸으로 합침
+  let r = bg ? `<rect width="28" height="30" fill="${bg}"/>` : '';
+  rows.forEach((row, y) => { let i = 0; while (i < row.length) { const ch = row[i]; let j = i; while (j < row.length && row[j] === ch) j++; if (ch !== '.' && col[ch]) r += `<rect x="${i + 2}" y="${y + 1}" width="${j - i}" height="1.02" fill="${col[ch]}"/>`; i = j; } });
+  return (PX_CACHE[key] = svgURL(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 30" width="28" height="30" shape-rendering="crispEdges">${r}</svg>`));
 }
 const pxTag = (id, size = 40, bg = null, cls = '') => `<img class="px ${cls}" src="${pxImg(id, bg)}" width="${size}" height="${Math.round(size * 30 / 28)}" alt="${esc((CHARS[id] || {}).name || '')}">`;
 
 const DRAGON_IMG = { b: 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIiB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCI+CjxkZWZzPgo8cmFkaWFsR3JhZGllbnQgaWQ9InpiYmciIGN4PSI1MCUiIGN5PSI0MCUiIHI9IjYyJSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjM2FhMGZmIi8+PHN0b3Agb2Zmc2V0PSIuMjgiIHN0b3AtY29sb3I9IiMwZDJmN2EiLz48c3RvcCBvZmZzZXQ9Ii42MiIgc3RvcC1jb2xvcj0iIzAzMGIyMiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzA2MDAwMSIvPjwvcmFkaWFsR3JhZGllbnQ+CjxsaW5lYXJHcmFkaWVudCBpZD0iemJnb2xkIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjZmZmM2M0Ii8+PHN0b3Agb2Zmc2V0PSIuNDUiIHN0b3AtY29sb3I9IiNmMGJkNDUiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiM2ZTNmMDIiLz48L2xpbmVhckdyYWRpZW50Pgo8bGluZWFyR3JhZGllbnQgaWQ9Inpic2tpbiIgeDE9IjAiIHkxPSIwIiB4Mj0iMCIgeTI9IjEiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iIzNhM2E0NCIvPjxzdG9wIG9mZnNldD0iLjU1IiBzdG9wLWNvbG9yPSIjMTIxMjE3Ii8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMDIwMjAzIi8+PC9saW5lYXJHcmFkaWVudD4KPGxpbmVhckdyYWRpZW50IGlkPSJ6Ymhvcm4iIHgxPSIwIiB5MT0iMSIgeDI9IjEiIHkyPSIwIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiMxYTFhMWYiLz48c3RvcCBvZmZzZXQ9Ii43IiBzdG9wLWNvbG9yPSIjNmI2Yjc1Ii8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjZTllM2QwIi8+PC9saW5lYXJHcmFkaWVudD4KPGZpbHRlciBpZD0iemJnbG93IiB4PSItMTAwJSIgeT0iLTEwMCUiIHdpZHRoPSIzMDAlIiBoZWlnaHQ9IjMwMCUiPjxmZUdhdXNzaWFuQmx1ciBzdGREZXZpYXRpb249IjEuNCIgcmVzdWx0PSJiIi8+PGZlTWVyZ2U+PGZlTWVyZ2VOb2RlIGluPSJiIi8+PGZlTWVyZ2VOb2RlIGluPSJiIi8+PGZlTWVyZ2VOb2RlIGluPSJTb3VyY2VHcmFwaGljIi8+PC9mZU1lcmdlPjwvZmlsdGVyPgo8ZmlsdGVyIGlkPSJ6YnNvZnQiPjxmZUdhdXNzaWFuQmx1ciBzdGREZXZpYXRpb249IjMiLz48L2ZpbHRlcj4KPGNsaXBQYXRoIGlkPSJ6YmNsaXAiPjxjaXJjbGUgY3g9IjUwIiBjeT0iNTAiIHI9IjQwIi8+PC9jbGlwUGF0aD4KPC9kZWZzPgo8Zz48Y2lyY2xlIGN4PSI1MCIgY3k9IjUwIiByPSI0OC41IiBmaWxsPSJub25lIiBzdHJva2U9IiMzYTlkZmYiIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWRhc2hhcnJheT0iMyA2IiBvcGFjaXR5PSIuOSIvPjxhbmltYXRlVHJhbnNmb3JtIGF0dHJpYnV0ZU5hbWU9InRyYW5zZm9ybSIgdHlwZT0icm90YXRlIiBmcm9tPSIwIDUwIDUwIiB0bz0iMzYwIDUwIDUwIiBkdXI9IjEwcyIgcmVwZWF0Q291bnQ9ImluZGVmaW5pdGUiLz48L2c+CjxjaXJjbGUgY3g9IjUwIiBjeT0iNTAiIHI9IjQ2IiBmaWxsPSIjMDEwNDBkIiBzdHJva2U9InVybCgjemJnb2xkKSIgc3Ryb2tlLXdpZHRoPSIyLjUiLz4KPGNpcmNsZSBjeD0iNTAiIGN5PSI1MCIgcj0iNDMuNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMGQyZjdhIiBzdHJva2Utd2lkdGg9IjQiIHN0cm9rZS1kYXNoYXJyYXk9IjUgNC4xIi8+CjxjaXJjbGUgY3g9IjUwIiBjeT0iNTAiIHI9IjQwIiBmaWxsPSJ1cmwoI3piYmcpIiBzdHJva2U9InVybCgjemJnb2xkKSIgc3Ryb2tlLXdpZHRoPSIxLjQiLz4KPGcgY2xpcC1wYXRoPSJ1cmwoI3piY2xpcCkiPgo8ZWxsaXBzZSBjeD0iNTAiIGN5PSI0MCIgcng9IjI2IiByeT0iMjAiIGZpbGw9IiMxZTdiZmYiIGZpbHRlcj0idXJsKCN6YnNvZnQpIiBvcGFjaXR5PSIuNTUiPjxhbmltYXRlIGF0dHJpYnV0ZU5hbWU9Im9wYWNpdHkiIHZhbHVlcz0iLjM1Oy43Oy4zNSIgZHVyPSIyLjJzIiByZXBlYXRDb3VudD0iaW5kZWZpbml0ZSIvPjwvZWxsaXBzZT4KPHBhdGggZD0iTTUwIDIzIEw1NiAyNSBMNjIgMzEgTDcwIDM0IEw4NCAzMyBMNzUgMzkgTDg3IDQ1IEw3NSA0OCBMODEgNTUgTDY5IDU2IEw2NSA2MyBMNjAgNzIgTDYxIDgwIEw2NiA4NCBMNjEgODkgTDU1IDkzIEw1MCA5NCBMNDUgOTMgTDM5IDg5IEwzNCA4NCBMMzkgODAgTDQwIDcyIEwzNSA2MyBMMzEgNTYgTDE5IDU1IEwyNSA0OCBMMTMgNDUgTDI1IDM5IEwxNiAzMyBMMzAgMzQgTDM4IDMxIEw0NCAyNSBaIiBmaWxsPSJ1cmwoI3pic2tpbikiIHN0cm9rZT0idXJsKCN6YmdvbGQpIiBzdHJva2Utd2lkdGg9IjEuMSIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPgo8cGF0aCBkPSJNNTAgNTIgTDUwIDgwIE00NSA2MCBDIDQ2IDcwLCA0NSA3NiwgNDMgODIgTTU1IDYwIEMgNTQgNzAsIDU1IDc2LCA1NyA4MiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ1cmwoI3piZ29sZCkiIHN0cm9rZS13aWR0aD0iLjciIG9wYWNpdHk9Ii44Ii8+CjxwYXRoIGQ9Ik00NiAyOCBMNTAgMzEgTDU0IDI4IE00Ni41IDMzIEw1MCAzNiBMNTMuNSAzMyBNNDcgMzggTDUwIDQxIEw1MyAzOCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ1cmwoI3piZ29sZCkiIHN0cm9rZS13aWR0aD0iLjgiLz4KPHBhdGggZD0iTTUxIDQ0IEw3MiAzMyBMNzQgMzYgTDU0IDQ3IFoiIGZpbGw9IiMwMDAiLz48cGF0aCBkPSJNNDkgNDQgTDI4IDMzIEwyNiAzNiBMNDYgNDcgWiIgZmlsbD0iIzAwMCIvPgo8cGF0aCBkPSJNNTQgOTAgTDU3LjUgODguNSBMNTUuNSA5OCBaIiBmaWxsPSIjZjRlY2Q4Ii8+PHBhdGggZD0iTTQ2IDkwIEw0Mi41IDg4LjUgTDQ0LjUgOTggWiIgZmlsbD0iI2Y0ZWNkOCIvPgo8ZyBmaWx0ZXI9InVybCgjemJnbG93KSI+CjxwYXRoIGQ9Ik01MyA0NyBMNzEgMzYgTDY2IDQ1IEw1NyA0OSBaIiBmaWxsPSIjMmFhMGZmIj48YW5pbWF0ZSBhdHRyaWJ1dGVOYW1lPSJmaWxsIiB2YWx1ZXM9IiMwYTNkOWE7IzJhYTBmZjsjYjhlNmZmOyMyYWEwZmY7IzBhM2Q5YSIgZHVyPSIxLjhzIiByZXBlYXRDb3VudD0iaW5kZWZpbml0ZSIvPjwvcGF0aD4KPHBhdGggZD0iTTQ3IDQ3IEwyOSAzNiBMMzQgNDUgTDQzIDQ5IFoiIGZpbGw9IiMyYWEwZmYiPjxhbmltYXRlIGF0dHJpYnV0ZU5hbWU9ImZpbGwiIHZhbHVlcz0iIzBhM2Q5YTsjMmFhMGZmOyNiOGU2ZmY7IzJhYTBmZjsjMGEzZDlhIiBkdXI9IjEuOHMiIHJlcGVhdENvdW50PSJpbmRlZmluaXRlIi8+PC9wYXRoPgo8cGF0aCBkPSJNNjAuNSA0Mi41IEw2MS41IDQ3LjUgTTM5LjUgNDIuNSBMMzguNSA0Ny41IiBzdHJva2U9IiMwMDEyMzMiIHN0cm9rZS13aWR0aD0iMSIvPgo8ZWxsaXBzZSBjeD0iNDYiIGN5PSI4NSIgcng9IjEuNiIgcnk9IjEiIGZpbGw9IiMyYWEwZmYiIHRyYW5zZm9ybT0icm90YXRlKC0yNSA0NiA4NSkiLz48ZWxsaXBzZSBjeD0iNTQiIGN5PSI4NSIgcng9IjEuNiIgcnk9IjEiIGZpbGw9IiMyYWEwZmYiIHRyYW5zZm9ybT0icm90YXRlKDI1IDU0IDg1KSIvPgo8L2c+CjwvZz4KPGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ1cmwoI3piZ29sZCkiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCI+PHBhdGggZD0iTTU4IDgwIEMgNzAgODYsIDgyIDc2LCA5NSA4OCIgc3Ryb2tlLXdpZHRoPSIxLjMiLz48cGF0aCBkPSJNNDIgODAgQyAzMCA4NiwgMTggNzYsIDUgODgiIHN0cm9rZS13aWR0aD0iMS4zIi8+PHBhdGggZD0iTTYwIDcwIEMgNzIgNzAsIDgwIDYwLCA5MyA2NCIgc3Ryb2tlLXdpZHRoPSIuOCIvPjxwYXRoIGQ9Ik00MCA3MCBDIDI4IDcwLCAyMCA2MCwgNyA2NCIgc3Ryb2tlLXdpZHRoPSIuOCIvPjwvZz4KPGcgZmlsbD0idXJsKCN6Ymhvcm4pIiBzdHJva2U9IiMwMDAiIHN0cm9rZS13aWR0aD0iLjYiPjxwYXRoIGQ9Ik03MCAzNiBDIDgwIDI4LCA5MCAyNiwgOTkgMjggQyA5MCAzMCwgODIgMzQsIDc2IDQwIFoiLz48cGF0aCBkPSJNIDMwIDM2IEMgMjAgMjggMTAgMjYgMSAyOCBDIDEwIDMwIDE4IDM0IDI0IDQwIFoiLz48cGF0aCBkPSJNNTYgMjkgQyA1OCAxNiwgNzAgNiwgOTMgMyBDIDgyIDgsIDcyIDE2LCA2NiAzMyBaIi8+PHBhdGggZD0iTSA0NCAyOSBDIDQyIDE2IDMwIDYgNyAzIEMgMTggOCAyOCAxNiAzNCAzMyBaIi8+PC9nPjxnIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzAwMCIgc3Ryb2tlLXdpZHRoPSIuNyIgb3BhY2l0eT0iLjYiPjxwYXRoIGQ9Ik02MCAyMiBMNjQgMjQgTTY0IDE2IEw2OCAxOSBNNzAgMTEgTDczIDE0IE00MCAyMiBMMzYgMjQgTTM2IDE2IEwzMiAxOSBNMzAgMTEgTDI3IDE0Ii8+PC9nPgo8cGF0aCBkPSJNMTYgMzIgQTM4IDM4IDAgMCAxIDUwIDEwIiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iMi41IiBzdHJva2UtbGluZWNhcD0icm91bmQiIG9wYWNpdHk9IjAiPjxhbmltYXRlIGF0dHJpYnV0ZU5hbWU9Im9wYWNpdHkiIHZhbHVlcz0iMDswOy44NTswIiBkdXI9IjNzIiByZXBlYXRDb3VudD0iaW5kZWZpbml0ZSIvPjxhbmltYXRlVHJhbnNmb3JtIGF0dHJpYnV0ZU5hbWU9InRyYW5zZm9ybSIgdHlwZT0icm90YXRlIiB2YWx1ZXM9IjAgNTAgNTA7MCA1MCA1MDsxMjAgNTAgNTA7MTgwIDUwIDUwIiBkdXI9IjNzIiByZXBlYXRDb3VudD0iaW5kZWZpbml0ZSIvPjwvcGF0aD4KPC9zdmc+', w: 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIiB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCI+CjxkZWZzPgo8cmFkaWFsR3JhZGllbnQgaWQ9Inp3YmciIGN4PSI1MCUiIGN5PSI0MCUiIHI9IjYyJSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjZmY0YTEyIi8+PHN0b3Agb2Zmc2V0PSIuMjgiIHN0b3AtY29sb3I9IiM4YTBkMGQiLz48c3RvcCBvZmZzZXQ9Ii42MiIgc3RvcC1jb2xvcj0iIzIyMDIwNCIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzA2MDAwMSIvPjwvcmFkaWFsR3JhZGllbnQ+CjxsaW5lYXJHcmFkaWVudCBpZD0iendnb2xkIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjZmZmM2M0Ii8+PHN0b3Agb2Zmc2V0PSIuNDUiIHN0b3AtY29sb3I9IiNmMGJkNDUiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiM2ZTNmMDIiLz48L2xpbmVhckdyYWRpZW50Pgo8bGluZWFyR3JhZGllbnQgaWQ9Inp3c2tpbiIgeDE9IjAiIHkxPSIwIiB4Mj0iMCIgeTI9IjEiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iI2ZmZmZmZiIvPjxzdG9wIG9mZnNldD0iLjU1IiBzdG9wLWNvbG9yPSIjZGZlM2VhIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjOGU5NGEzIi8+PC9saW5lYXJHcmFkaWVudD4KPGxpbmVhckdyYWRpZW50IGlkPSJ6d2hvcm4iIHgxPSIwIiB5MT0iMSIgeDI9IjEiIHkyPSIwIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNiOWE0NmEiLz48c3RvcCBvZmZzZXQ9Ii43IiBzdG9wLWNvbG9yPSIjZjRlYWQwIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjZTllM2QwIi8+PC9saW5lYXJHcmFkaWVudD4KPGZpbHRlciBpZD0iendnbG93IiB4PSItMTAwJSIgeT0iLTEwMCUiIHdpZHRoPSIzMDAlIiBoZWlnaHQ9IjMwMCUiPjxmZUdhdXNzaWFuQmx1ciBzdGREZXZpYXRpb249IjEuNCIgcmVzdWx0PSJiIi8+PGZlTWVyZ2U+PGZlTWVyZ2VOb2RlIGluPSJiIi8+PGZlTWVyZ2VOb2RlIGluPSJiIi8+PGZlTWVyZ2VOb2RlIGluPSJTb3VyY2VHcmFwaGljIi8+PC9mZU1lcmdlPjwvZmlsdGVyPgo8ZmlsdGVyIGlkPSJ6d3NvZnQiPjxmZUdhdXNzaWFuQmx1ciBzdGREZXZpYXRpb249IjMiLz48L2ZpbHRlcj4KPGNsaXBQYXRoIGlkPSJ6d2NsaXAiPjxjaXJjbGUgY3g9IjUwIiBjeT0iNTAiIHI9IjQwIi8+PC9jbGlwUGF0aD4KPC9kZWZzPgo8Zz48Y2lyY2xlIGN4PSI1MCIgY3k9IjUwIiByPSI0OC41IiBmaWxsPSJub25lIiBzdHJva2U9IiNmZjJhMmEiIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWRhc2hhcnJheT0iMyA2IiBvcGFjaXR5PSIuOSIvPjxhbmltYXRlVHJhbnNmb3JtIGF0dHJpYnV0ZU5hbWU9InRyYW5zZm9ybSIgdHlwZT0icm90YXRlIiBmcm9tPSIwIDUwIDUwIiB0bz0iMzYwIDUwIDUwIiBkdXI9IjEwcyIgcmVwZWF0Q291bnQ9ImluZGVmaW5pdGUiLz48L2c+CjxjaXJjbGUgY3g9IjUwIiBjeT0iNTAiIHI9IjQ2IiBmaWxsPSIjMGIwMTAzIiBzdHJva2U9InVybCgjendnb2xkKSIgc3Ryb2tlLXdpZHRoPSIyLjUiLz4KPGNpcmNsZSBjeD0iNTAiIGN5PSI1MCIgcj0iNDMuNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2EwYjE2IiBzdHJva2Utd2lkdGg9IjQiIHN0cm9rZS1kYXNoYXJyYXk9IjUgNC4xIi8+CjxjaXJjbGUgY3g9IjUwIiBjeT0iNTAiIHI9IjQwIiBmaWxsPSJ1cmwoI3p3YmcpIiBzdHJva2U9InVybCgjendnb2xkKSIgc3Ryb2tlLXdpZHRoPSIxLjQiLz4KPGcgY2xpcC1wYXRoPSJ1cmwoI3p3Y2xpcCkiPgo8ZWxsaXBzZSBjeD0iNTAiIGN5PSI0MCIgcng9IjI2IiByeT0iMjAiIGZpbGw9IiNmZjNiMGEiIGZpbHRlcj0idXJsKCN6d3NvZnQpIiBvcGFjaXR5PSIuNTUiPjxhbmltYXRlIGF0dHJpYnV0ZU5hbWU9Im9wYWNpdHkiIHZhbHVlcz0iLjM1Oy43Oy4zNSIgZHVyPSIyLjJzIiByZXBlYXRDb3VudD0iaW5kZWZpbml0ZSIvPjwvZWxsaXBzZT4KPHBhdGggZD0iTTUwIDIzIEw1NiAyNSBMNjIgMzEgTDcwIDM0IEw4NCAzMyBMNzUgMzkgTDg3IDQ1IEw3NSA0OCBMODEgNTUgTDY5IDU2IEw2NSA2MyBMNjAgNzIgTDYxIDgwIEw2NiA4NCBMNjEgODkgTDU1IDkzIEw1MCA5NCBMNDUgOTMgTDM5IDg5IEwzNCA4NCBMMzkgODAgTDQwIDcyIEwzNSA2MyBMMzEgNTYgTDE5IDU1IEwyNSA0OCBMMTMgNDUgTDI1IDM5IEwxNiAzMyBMMzAgMzQgTDM4IDMxIEw0NCAyNSBaIiBmaWxsPSJ1cmwoI3p3c2tpbikiIHN0cm9rZT0idXJsKCN6d2dvbGQpIiBzdHJva2Utd2lkdGg9IjEuMSIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPgo8cGF0aCBkPSJNNTAgNTIgTDUwIDgwIE00NSA2MCBDIDQ2IDcwLCA0NSA3NiwgNDMgODIgTTU1IDYwIEMgNTQgNzAsIDU1IDc2LCA1NyA4MiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ1cmwoI3p3Z29sZCkiIHN0cm9rZS13aWR0aD0iLjciIG9wYWNpdHk9Ii44Ii8+CjxwYXRoIGQ9Ik00NiAyOCBMNTAgMzEgTDU0IDI4IE00Ni41IDMzIEw1MCAzNiBMNTMuNSAzMyBNNDcgMzggTDUwIDQxIEw1MyAzOCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ1cmwoI3p3Z29sZCkiIHN0cm9rZS13aWR0aD0iLjgiLz4KPHBhdGggZD0iTTUxIDQ0IEw3MiAzMyBMNzQgMzYgTDU0IDQ3IFoiIGZpbGw9IiM0YTRmNWMiLz48cGF0aCBkPSJNNDkgNDQgTDI4IDMzIEwyNiAzNiBMNDYgNDcgWiIgZmlsbD0iIzRhNGY1YyIvPgo8cGF0aCBkPSJNNTQgOTAgTDU3LjUgODguNSBMNTUuNSA5OCBaIiBmaWxsPSIjZjRlY2Q4Ii8+PHBhdGggZD0iTTQ2IDkwIEw0Mi41IDg4LjUgTDQ0LjUgOTggWiIgZmlsbD0iI2Y0ZWNkOCIvPgo8ZyBmaWx0ZXI9InVybCgjendnbG93KSI+CjxwYXRoIGQ9Ik01MyA0NyBMNzEgMzYgTDY2IDQ1IEw1NyA0OSBaIiBmaWxsPSIjZmYxYTFhIj48YW5pbWF0ZSBhdHRyaWJ1dGVOYW1lPSJmaWxsIiB2YWx1ZXM9IiM4YTAwMDA7I2ZmMWExYTsjZmY3MDcwOyNmZjFhMWE7IzhhMDAwMCIgZHVyPSIxLjhzIiByZXBlYXRDb3VudD0iaW5kZWZpbml0ZSIvPjwvcGF0aD4KPHBhdGggZD0iTTQ3IDQ3IEwyOSAzNiBMMzQgNDUgTDQzIDQ5IFoiIGZpbGw9IiNmZjFhMWEiPjxhbmltYXRlIGF0dHJpYnV0ZU5hbWU9ImZpbGwiIHZhbHVlcz0iIzhhMDAwMDsjZmYxYTFhOyNmZjcwNzA7I2ZmMWExYTsjOGEwMDAwIiBkdXI9IjEuOHMiIHJlcGVhdENvdW50PSJpbmRlZmluaXRlIi8+PC9wYXRoPgo8cGF0aCBkPSJNNjAuNSA0Mi41IEw2MS41IDQ3LjUgTTM5LjUgNDIuNSBMMzguNSA0Ny41IiBzdHJva2U9IiMxYTAwMDAiIHN0cm9rZS13aWR0aD0iMSIvPgo8ZWxsaXBzZSBjeD0iNDYiIGN5PSI4NSIgcng9IjEuNiIgcnk9IjEiIGZpbGw9IiNmZjNiMGEiIHRyYW5zZm9ybT0icm90YXRlKC0yNSA0NiA4NSkiLz48ZWxsaXBzZSBjeD0iNTQiIGN5PSI4NSIgcng9IjEuNiIgcnk9IjEiIGZpbGw9IiNmZjNiMGEiIHRyYW5zZm9ybT0icm90YXRlKDI1IDU0IDg1KSIvPgo8L2c+CjwvZz4KPGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ1cmwoI3p3Z29sZCkiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCI+PHBhdGggZD0iTTU4IDgwIEMgNzAgODYsIDgyIDc2LCA5NSA4OCIgc3Ryb2tlLXdpZHRoPSIxLjMiLz48cGF0aCBkPSJNNDIgODAgQyAzMCA4NiwgMTggNzYsIDUgODgiIHN0cm9rZS13aWR0aD0iMS4zIi8+PHBhdGggZD0iTTYwIDcwIEMgNzIgNzAsIDgwIDYwLCA5MyA2NCIgc3Ryb2tlLXdpZHRoPSIuOCIvPjxwYXRoIGQ9Ik00MCA3MCBDIDI4IDcwLCAyMCA2MCwgNyA2NCIgc3Ryb2tlLXdpZHRoPSIuOCIvPjwvZz4KPGcgZmlsbD0idXJsKCN6d2hvcm4pIiBzdHJva2U9IiMwMDAiIHN0cm9rZS13aWR0aD0iLjYiPjxwYXRoIGQ9Ik03MCAzNiBDIDgwIDI4LCA5MCAyNiwgOTkgMjggQyA5MCAzMCwgODIgMzQsIDc2IDQwIFoiLz48cGF0aCBkPSJNIDMwIDM2IEMgMjAgMjggMTAgMjYgMSAyOCBDIDEwIDMwIDE4IDM0IDI0IDQwIFoiLz48cGF0aCBkPSJNNTYgMjkgQyA1OCAxNiwgNzAgNiwgOTMgMyBDIDgyIDgsIDcyIDE2LCA2NiAzMyBaIi8+PHBhdGggZD0iTSA0NCAyOSBDIDQyIDE2IDMwIDYgNyAzIEMgMTggOCAyOCAxNiAzNCAzMyBaIi8+PC9nPjxnIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzhhN2E0YSIgc3Ryb2tlLXdpZHRoPSIuNyIgb3BhY2l0eT0iLjYiPjxwYXRoIGQ9Ik02MCAyMiBMNjQgMjQgTTY0IDE2IEw2OCAxOSBNNzAgMTEgTDczIDE0IE00MCAyMiBMMzYgMjQgTTM2IDE2IEwzMiAxOSBNMzAgMTEgTDI3IDE0Ii8+PC9nPgo8cGF0aCBkPSJNMTYgMzIgQTM4IDM4IDAgMCAxIDUwIDEwIiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iMi41IiBzdHJva2UtbGluZWNhcD0icm91bmQiIG9wYWNpdHk9IjAiPjxhbmltYXRlIGF0dHJpYnV0ZU5hbWU9Im9wYWNpdHkiIHZhbHVlcz0iMDswOy44NTswIiBkdXI9IjNzIiByZXBlYXRDb3VudD0iaW5kZWZpbml0ZSIvPjxhbmltYXRlVHJhbnNmb3JtIGF0dHJpYnV0ZU5hbWU9InRyYW5zZm9ybSIgdHlwZT0icm90YXRlIiB2YWx1ZXM9IjAgNTAgNTA7MCA1MCA1MDsxMjAgNTAgNTA7MTgwIDUwIDUwIiBkdXI9IjNzIiByZXBlYXRDb3VudD0iaW5kZWZpbml0ZSIvPjwvcGF0aD4KPC9zdmc+' };
-// 칩·금색 버튼을 그림(PNG)으로 그림: 삼성 인터넷 다크 모드가 CSS 색은 어둡게 바꾸지만 그림은 안 건드림
+// 칩·금색 버튼을 SVG 도형으로 그림: 삼성 인터넷 다크 모드가 CSS 색·일반 그림은 어둡게 바꾸지만 SVG 도형은 그대로 둠
 const SKIN_ART = (() => {
   const N = 128, C = N / 2, R = N / 2;
   const cv = (w = N, h = N) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -2477,10 +2565,7 @@ const SKIN_ART = (() => {
   const clay = (c, d) => (x) => { wedges(x, [[c, 30], ['#ffffff', 15]]); disc(x, R * 0.59, '#f4f4f4'); disc(x, R * 0.53, c); ring(x, 0.05, d); };
   const casino = (pat, rc, rw = 0.14) => (x) => { wedges(x, pat); ring(x, rw, rc); inner(x); };
   const gem = (cols) => (x) => conic(x, cols, 30);
-  const dragon = (stripe, mid, rc, img) => (x, done) => {
-    wedges(x, stripe); disc(x, R * 0.53, mid); ring(x, 0.12, rc);
-    const im = new Image(); im.onload = () => { x.drawImage(im, N * 0.07, N * 0.07, N * 0.86, N * 0.86); done(); }; im.onerror = done; im.src = img; return true;
-  };
+  const dragon = (stripe, mid, rc) => (x) => { wedges(x, stripe); disc(x, R * 0.53, mid); ring(x, 0.12, rc); }; // 용 그림은 CSS에서 위에 겹침
   const P = {
     basic: clay('#2d6ae0', '#1d4fb3'),
     red: casino([['#c8243a', 30], ['#f4e9dc', 15]], '#a51b2e'),
@@ -2497,14 +2582,16 @@ const SKIN_ART = (() => {
     sapphire: gem(['#4d8bff', '#0b2a7a', '#9cc0ff', '#1d4ed8', '#4d8bff', '#071c55', '#c2d8ff', '#1d4ed8', '#4d8bff']),
     emerald: gem(['#34e3a0', '#05543a', '#8ff5cb', '#0f9e6e', '#34e3a0', '#033d2a', '#c4fbe4', '#0f9e6e', '#34e3a0']),
     amethyst: gem(['#b77bff', '#4b1d8f', '#dcbcff', '#7c3aed', '#b77bff', '#35115f', '#ecdcff', '#7c3aed', '#b77bff']),
-    bdragon: dragon([['#0b0b10', 20], ['#2a8cff', 4], ['#0a2a9a', 16]], '#0b0d1a', '#050510', DRAGON_IMG.b),
-    wdragon: dragon([['#f4f1ea', 20], ['#ff3b0a', 4], ['#c01000', 16]], '#2a0606', '#f4f1ea', DRAGON_IMG.w),
+    bdragon: dragon([['#0b0b10', 20], ['#2a8cff', 4], ['#0a2a9a', 16]], '#0b0d1a', '#050510'),
+    wdragon: dragon([['#f4f1ea', 20], ['#ff3b0a', 4], ['#c01000', 16]], '#2a0606', '#f4f1ea'),
   };
   const art = {}, st = document.createElement('style'); document.head.appendChild(st);
-  const css = () => { st.textContent = Object.entries(art).map(([id, u]) => `.chip.sk-${id}{background:url(${u}) center/100% 100% no-repeat!important}`).join('\n') + (Object.keys(art).length ? '\n.chip[class*=" sk-"]{box-shadow:0 2px 3px rgba(0,0,0,.3)!important}' : '') + (art._gold ? `\n.primary,button.gold,.seg button.on,.sbtn.buy,.stabs button.on,.useg button.on,.itrow button.on,.itpick button.on,.cat,.toast{background:url(${art._gold}) center/100% 100% no-repeat!important}` : ''); };
+  const css = () => { st.textContent = Object.entries(art).filter(([id]) => id[0] !== '_').map(([id, u]) => `.chip.sk-${id}{background:${DRAGON_IMG[{ bdragon: 'b', wdragon: 'w' }[id]] ? `url(${DRAGON_IMG[{ bdragon: 'b', wdragon: 'w' }[id]]}) center/86% no-repeat,` : ''}url(${u}) center/100% 100% no-repeat!important}`).join('\n') + (Object.keys(art).length ? '\n.chip[class*=" sk-"]{box-shadow:0 2px 3px rgba(0,0,0,.3)!important}' : '') + (art._solid ? '\n' + art._solid : '') + (art._gold ? `\n.primary,button.gold,.seg button.on,.sbtn.buy,.stabs button.on,.useg button.on,.itrow button.on,.itpick button.on,.cat,.toast{background:url(${art._gold}) center/100% 100% no-repeat!important}` : ''); };
   try {
-    for (const [id, f] of Object.entries(P)) { const c = cv(), x = c.getContext('2d'); const later = f(x, () => { art[id] = c.toDataURL(); css(); }); if (!later) art[id] = c.toDataURL(); }
-    const g = cv(8, 64), gx = g.getContext('2d'), lg = gx.createLinearGradient(0, 0, 0, 64); lg.addColorStop(0, '#e2c072'); lg.addColorStop(1, '#c9a24a'); gx.fillStyle = lg; gx.fillRect(0, 0, 8, 64); art._gold = g.toDataURL();
+    for (const [id, f] of Object.entries(P)) { const x = SvgCtx(N, N); f(x); art[id] = svgURL(x.svg('none')); }
+    const solid = (c) => svgURL(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4" preserveAspectRatio="none"><rect width="4" height="4" fill="${c}"/></svg>`);
+    art._solid = `.bar i{background:url(${solid('#5aa0ff')}) center/100% 100%!important}.score.ai .bar i{background:url(${solid('#ff6b61')}) center/100% 100%!important}.slot.mine{background:url(${solid('rgba(45,106,224,.42)')}) center/100% 100%!important}.slot.theirs{background:url(${solid('rgba(255,120,110,.16)')}) center/100% 100%!important}`;
+    art._gold = svgURL('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 64" preserveAspectRatio="none"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e2c072"/><stop offset="1" stop-color="#c9a24a"/></linearGradient></defs><rect width="8" height="64" fill="url(#g)"/></svg>');
   } catch (e) { /* 그림을 못 그리면 CSS 색 그대로 */ }
   css(); return art;
 })();
@@ -2544,7 +2631,7 @@ const TB_ART = (() => {
   const radG = (x, cx, cy, r, stops) => { const g = x.createRadialGradient(cx, cy, 0, cx, cy, r); stops.forEach(([o, c]) => g.addColorStop(o, c)); return g; };
   const fill = (x, w, h, f) => { x.fillStyle = f; x.fillRect(0, 0, w, h); };
   const glow = (x, cx, cy, r, col) => fill(x, x.canvas.width, x.canvas.height, radG(x, cx, cy, r, [[0, col], [1, 'rgba(0,0,0,0)']]));
-  const speck = (x, w, h, n, R, cols, s = 1, sz = [0.5, 1.6]) => { for (let i = 0; i < n; i++) { x.globalAlpha = 0.25 + R() * 0.75; x.fillStyle = cols[(R() * cols.length) | 0]; x.beginPath(); x.arc(R() * w, R() * h, (sz[0] + R() * (sz[1] - sz[0])) * s, 0, 7); x.fill(); } x.globalAlpha = 1; };
+  const speck = (x, w, h, n, R, cols, s = 1, sz = [0.5, 1.6]) => { n = Math.min(n, 700); for (let i = 0; i < n; i++) { x.globalAlpha = 0.25 + R() * 0.75; x.fillStyle = cols[(R() * cols.length) | 0]; x.beginPath(); x.arc(R() * w, R() * h, (sz[0] + R() * (sz[1] - sz[0])) * s, 0, 7); x.fill(); } x.globalAlpha = 1; };
   const vign = (x, w, h, a = 0.55) => fill(x, w, h, radG(x, w / 2, h * 0.45, Math.max(w, h) * 0.75, [[0.35, 'rgba(0,0,0,0)'], [1, `rgba(0,0,0,${a})`]]));
   const veil = (x, w, h, a) => fill(x, w, h, `rgba(0,0,0,${a})`); // 글자 잘 보이게
   const planks = (x, w, h, R, s, cols, gap, grain, dir = 'v') => {
@@ -2733,16 +2820,13 @@ const TB_ART = (() => {
     },
   };
   const cache = {};
-  function draw(id, w, h, s) {
-    const key = `${id}:${w}x${h}`; if (cache[key]) return cache[key];
+  // 400×860 크기로 한 번 그려 SVG로 (화면 크기에 맞게 잘라서 깔림)
+  function draw(id) {
+    if (cache[id]) return cache[id];
     const f = P[id]; if (!f) return '';
-    try { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); f(x, w, h, rng(id.length * 7919 + 17), s); return (cache[key] = c.toDataURL('image/jpeg', 0.86)); } catch { return ''; }
+    try { const x = SvgCtx(400, 860); f(x, 400, 860, rng(id.length * 7919 + 17), 1); return (cache[id] = svgURL(x.svg())); } catch (e) { console.warn('table', id, e); return ''; }
   }
-  return {
-    has: (id) => !!P[id],
-    page(id) { const d = Math.min(2, window.devicePixelRatio || 1), w = Math.round(Math.min(innerWidth, 900) * d), h = Math.round(innerHeight * d); return draw(id, w, h, d); },
-    prev(id) { return draw(id, 320, 120, 0.7); },
-  };
+  return { has: (id) => !!P[id], page: draw, prev: draw };
 })();
 // 테이블 세트: 칩 + 테이블 + 캐릭터, 따로 살 때보다 20% 싸게 (가진 건 값에서 빠짐)
 const SET_OFF = 0.2;
