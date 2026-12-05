@@ -1,0 +1,23 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>다크 모드 확인 2</title>
+<style>body{margin:0;padding:10px;background:#5e1220;color:#f3dfc1;font:14px sans-serif}
+.r{display:flex;gap:8px;flex-wrap:wrap}.c{text-align:center}.s{width:56px;height:56px;display:block;background-size:100% 100%}</style></head><body>
+<b>다크 모드 확인 2 (켠 채로 캡처)</b><div class="r" id="r"></div>
+<script>
+const cv=document.createElement('canvas');cv.width=56;cv.height=56;const x=cv.getContext('2d');x.fillStyle='#e2c072';x.fillRect(0,0,56,56);const png=cv.toDataURL();
+const enc=(s)=>'data:image/svg+xml;base64,'+btoa(unescape(encodeURIComponent(s)));
+const svgRect=enc('<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56"><rect width="56" height="56" fill="#e2c072"/></svg>');
+const svgGrad=enc('<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e2c072"/><stop offset="1" stop-color="#c9a24a"/></linearGradient></defs><rect width="56" height="56" fill="url(#g)"/></svg>');
+const svgPng=enc('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="56" height="56"><image width="56" height="56" href="'+png+'" xlink:href="'+png+'"/></svg>');
+const items=[
+ ['I','<span class="s" style="background-image:url('+svgRect+')"></span>'],
+ ['J','<span class="s" style="background-image:url('+png+')"></span>'],
+ ['K','<img class="s" src="'+svgPng+'">'],
+ ['L','<span class="s" style="background-image:url('+svgPng+')"></span>'],
+ ['M','<svg class="s" viewBox="0 0 56 56"><text x="28" y="46" text-anchor="middle" font-size="48" font-weight="900" fill="#e2c072">4</text></svg>'],
+ ['N','<span class="s" style="background-image:url('+svgGrad+')"></span>'],
+ ['O','<svg class="s" viewBox="0 0 56 56"><rect width="56" height="56" fill="#2d6ae0"/></svg>'],
+ ['P','<span class="s" style="background:#e2c072"></span>'],
+];
+document.getElementById('r').innerHTML=items.map(([k,h])=>'<div class="c">'+h+k+'</div>').join('');
+</script></body></html>
