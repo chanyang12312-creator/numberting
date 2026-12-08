@@ -408,15 +408,13 @@ function aiSlotGuess(q, rng, taken) {
   while (taken.has(v)) v = v < RULES.MAX_ANSWER ? v + 1 : v - 1;
   return v;
 }
-// 판: 고정 1 · A 답 · B 답 · 평균 · AI. kind = one|A|B|AB(같은 답)|mid|ai
+// 판: 고정 1 · A 답 · B 답 · 평균. kind = one|A|B|AB(같은 답)|mid  (AI 칸은 2026-12-08 삭제)
 function buildNumBoard(answers, q, rng) {
   const a = answers.A, b = answers.B;
   const slots = [{ value: RULES.FIXED_SLOT, kind: 'one' }];
   if (a != null && b != null && a === b) slots.push({ value: a, kind: 'AB' });
   else { if (a != null) slots.push({ value: a, kind: 'A' }); if (b != null) slots.push({ value: b, kind: 'B' }); }
   if (a != null || b != null) slots.push({ value: midValue(a ?? b, b ?? a, rng), kind: 'mid' });
-  const taken = new Set(slots.map((s) => s.value));
-  slots.push({ value: aiSlotGuess(q, rng, taken), kind: 'ai' });
   slots.sort((x, y) => x.value - y.value);
   slots.forEach((s, i) => (s.id = i));
   return { slots };
@@ -968,7 +966,7 @@ function showHelp() {
   const num = [
     '매 라운드 문제 후보 2개 중 하나를 번갈아 골라요. 정답은 숫자예요.',
     '각자 답을 1개씩 적어요. (2 ~ 1억)',
-    '판에는 칸 5개가 생겨요: 고정 칸 1 · 내 답 · 상대 답 · 두 답의 평균 · AI 칸. AI 칸은 고수 수준의 추측인데, 숫자와 위치를 결과 때까지 숨겨요.',
+    '판에는 칸 4개가 생겨요: 고정 칸 1 · 내 답 · 상대 답 · 두 답의 평균.',
     '정답을 넘지 않으면서 가장 가까운 칸이 이겨요. 모든 칸이 넘으면 1이 이겨요.',
     '패는 100·200·300·400·500 다섯 장. 매 라운드 한 장을 한 칸에 걸어요. 쓴 패는 다시 못 쓰고, 다 쓰면 새로 받아요.',
     '선이 먼저 걸고, 후는 선이 건 패의 색만 보고 걸어요. (100·300·500 검정, 200·400 흰색) 선후는 라운드마다 바뀌어요.',
@@ -995,7 +993,6 @@ function showHelp() {
       <div class="slot fixed"><div class="val">1 <span class="muted small">고정</span></div></div>
       <div class="slot mine"><div class="val">4 <span class="muted small">내 답</span></div><div class="muted small">탈락 아님, 더 가까운 칸이 있음</div></div>
       <div class="slot fixed win"><div class="val">6 <span class="muted small">평균</span></div><div class="muted small">이김</div></div>
-      <div class="slot fixed"><div class="val">8 <span class="muted small">AI 추측</span></div><div class="muted small">탈락</div></div>
       <div class="slot theirs"><div class="val">9 <span class="muted small">상대 답</span></div><div class="muted small">탈락</div></div>
     </div>
     <div class="label">클래식</div>
