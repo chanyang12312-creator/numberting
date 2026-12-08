@@ -356,6 +356,7 @@ const RULES = {
   ONE_MULT: 2,          // 고정 칸 1로 이기면 팟에서 받는 점수 2배
   AI_HIDDEN_P: 0.24,    // AI 칸은 결과 때까지 숨김. 숨긴 칸이 이길 확률(시뮬레이션 값, AI 상대가 참고)
   CLOSEST_BONUS: 100,   // 이긴 칸이 내 답 칸이면 +100
+  CARRY_MAX: 500,       // 이월 팟 최대 점수. 넘친 점수는 사라짐
   OT_GOAL: 1000,        // 연장전: 같은 점수에서 시작, 먼저 1000점 더
   ROUND_OPTIONS: [5, 10, 15],
   ROUNDS_DEFAULT: 10,
@@ -440,7 +441,7 @@ function resolveNum(board, correct, bets, carry = 0, noCarry = false) {
   if (hit.A && hit.B) { potGain.A = bets.A.t + carry / 2; potGain.B = bets.B.t + carry / 2; }
   else if (hit.A) potGain.A = pot;
   else if (hit.B) potGain.B = pot;
-  else if (noCarry) lost = pot; else carryOut = pot;
+  else if (noCarry) lost = pot; else { carryOut = Math.min(pot, RULES.CARRY_MAX); lost = pot - carryOut; }
   const one = { A: 0, B: 0 }, close = { A: 0, B: 0 };
   if (ws.kind === 'one') for (const p of ['A', 'B']) if (hit[p]) one[p] = potGain[p] * (RULES.ONE_MULT - 1); // 2배 → 받은 만큼 한 번 더
   for (const p of ownersOf(ws.kind)) close[p] = RULES.CLOSEST_BONUS;
@@ -971,7 +972,7 @@ function showHelp() {
     '패는 100·200·300·400·500 다섯 장. 매 라운드 한 장을 한 칸에 걸어요. 쓴 패는 다시 못 쓰고, 다 쓰면 새로 받아요.',
     '선이 먼저 걸고, 후는 선이 건 패의 색만 보고 걸어요. (100·300·500 검정, 200·400 흰색) 선후는 라운드마다 바뀌어요.',
     '이긴 칸에 혼자 걸었으면 걸린 패 두 장을 다 가져가요. 둘 다 맞히면 각자 자기 패를 돌려받아요.',
-    '둘 다 틀리면 두 패가 다음 라운드로 이월돼요. 다음에 혼자 맞힌 사람이 다 가져가요.',
+    `둘 다 틀리면 두 패가 다음 라운드로 이월돼요(최대 ${fmt(RULES.CARRY_MAX)}점, 넘치면 사라짐). 다음에 혼자 맞힌 사람이 다 가져가요.`,
     `1 칸으로 이기면 받는 점수 ${RULES.ONE_MULT}배! 이긴 칸이 내 답이면 보너스 +${RULES.CLOSEST_BONUS}.`,
     '정해진 라운드가 끝나면 점수 많은 쪽 승리. 남은 판을 다 따도 못 뒤집으면 콜드게임으로 끝나요.',
     `마지막 라운드에 둘 다 틀리거나 동점이면 연장전! 둘 다 낮은 쪽 점수에서 다시 시작해 먼저 ${fmt(RULES.OT_GOAL)}점을 더 따면 이겨요.`,
@@ -1512,8 +1513,8 @@ function showNumResult(prev) {
   const notes = [];
   if (r.hit.A && r.hit.B) notes.push(`둘 다 맞혔어요! 각자 자기 패를 돌려받아요${r.carryIn ? ` · 이월 ${fmt(r.carryIn)}점은 반씩` : ''}`);
   else if (r.hit.A || r.hit.B) { const w = r.hit.A ? 'A' : 'B'; notes.push(`🎉 ${who(w)} 혼자 맞혀서 팟 <b>${fmt(r.pot)}</b>점을 가져가요`); }
-  else if (r.lost) notes.push(`둘 다 틀려서 패 ${fmt(r.lost)}점이 사라졌어요 (연장전은 이월 없음)`);
-  else notes.push(`둘 다 틀렸어요! <b>${fmt(r.carryOut)}</b>점이 다음 라운드로 이월돼요`);
+  else if (!r.carryOut) notes.push(`둘 다 틀려서 패 ${fmt(r.lost)}점이 사라졌어요 (연장전은 이월 없음)`);
+  else notes.push(`둘 다 틀렸어요! <b>${fmt(r.carryOut)}</b>점이 다음 라운드로 이월돼요${r.lost ? ` (최대 ${fmt(RULES.CARRY_MAX)}점, 넘친 ${fmt(r.lost)}점은 사라짐)` : ''}`);
   for (const p of ['A', 'B']) {
     if (r.one[p]) notes.push(`1 칸 적중! 점수 ${RULES.ONE_MULT}배 (+${fmt(r.one[p])}) · ${who(p)}`);
     if (r.close[p]) notes.push(`🎯 가까운 답 보너스 +${RULES.CLOSEST_BONUS} · ${who(p)}`);
