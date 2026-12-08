@@ -325,6 +325,16 @@
   .tw.sel .chip.tile { transform:translateY(-6px); box-shadow:0 0 0 3px var(--gold, #e9a920), 0 6px 12px rgba(0,0,0,.35); }
   .myth { position:fixed; z-index:60; pointer-events:none; border-radius:50%; opacity:0; animation:mythf .7s ease-out forwards; }
   @keyframes mythf { 0% { opacity:0; transform:scale(.3); } 25% { opacity:1; transform:scale(1.15); } 100% { opacity:0; transform:scale(.5) translateY(-10px); } }
+  .fire { position:fixed; z-index:72; pointer-events:none; border-radius:50%; }
+  .finale .fire { position:fixed; }
+  .dround { position:fixed; inset:0; z-index:70; pointer-events:none; transition:opacity .3s; } .dround.out { opacity:0; }
+  .dr-flash { position:absolute; inset:0; opacity:0; animation:drflash 1.4s ease-out; }
+  .dr-flash.blue { background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' preserveAspectRatio='none'><defs><radialGradient id='g'><stop offset='0' stop-color='%232a8cff' stop-opacity='.55'/><stop offset='1' stop-color='%23000' stop-opacity='0'/></radialGradient></defs><rect width='10' height='10' fill='url(%23g)'/></svg>") center/100% 100%; }
+  .dr-flash.red { background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' preserveAspectRatio='none'><defs><radialGradient id='g'><stop offset='0' stop-color='%23ff3b0a' stop-opacity='.55'/><stop offset='1' stop-color='%23000' stop-opacity='0'/></radialGradient></defs><rect width='10' height='10' fill='url(%23g)'/></svg>") center/100% 100%; }
+  @keyframes drflash { 0% { opacity:0; } 30% { opacity:1; } 100% { opacity:0; } }
+  .dr-dg { position:absolute; left:50%; top:9%; width:150px; height:150px; margin-left:-75px; animation:drin .45s cubic-bezier(.2,1.4,.4,1) both, dgshake .1s .5s 9 alternate; }
+  @keyframes drin { 0% { transform:translateY(-60vh) scale(.6) rotate(-20deg); } 100% { transform:none; } }
+  .slot.burn { box-shadow:0 0 0 3px #ffd84a, 0 0 22px 6px rgba(255,120,30,.8) !important; transition:box-shadow .2s; }
   /* 연장전 시작 연출 */
   .otv { position:fixed; inset:0; z-index:80; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; overflow:hidden;
     background:radial-gradient(circle at 50% 45%, #5a0d12 0%, #1d0406 70%); animation:otfade 3.8s forwards; }
@@ -1418,6 +1428,44 @@ function sweepTo(node, target, scale = 0.6) {
   setTimeout(() => c.remove(), 600 * SPEED + 30);
   mythTrail(node, a, dx, dy);
 }
+// 용 불꽃: from(입) → to(목표) 로 불꽃 알갱이를 durMs 동안 뿜음. SVG 그림이라 다크 모드에서도 안 어두워짐
+const FIRE_COL = { b: ['#ffffff', '#9fe0ff', '#2a8cff', '#0a2a9a'], w: ['#ffffff', '#ffe08a', '#ff7a00', '#c01000'] };
+const fireImg = {};
+function fireSprite(d) {
+  if (fireImg[d]) return fireImg[d];
+  const [c0, c1, c2, c3] = FIRE_COL[d];
+  return (fireImg[d] = svgURL(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><defs><radialGradient id="g"><stop offset="0" stop-color="${c0}"/><stop offset=".3" stop-color="${c1}"/><stop offset=".6" stop-color="${c2}" stop-opacity=".85"/><stop offset="1" stop-color="${c3}" stop-opacity="0"/></radialGradient></defs><circle cx="10" cy="10" r="10" fill="url(#g)"/></svg>`));
+}
+function breathFire(d, from, to, durMs, layer = document.body) {
+  const img = fireSprite(d), t0 = performance.now();
+  const id = setInterval(() => {
+    if (performance.now() - t0 > durMs || !layer.isConnected) return clearInterval(id);
+    for (let k = 0; k < 5; k++) {
+      const p = document.createElement('div'), r0 = 10 + Math.random() * 10, spread = 60;
+      p.className = 'fire';
+      const tx = to.x + (Math.random() - 0.5) * spread - from.x, ty = to.y + (Math.random() - 0.5) * spread * 0.6 - from.y;
+      Object.assign(p.style, { left: from.x - r0 / 2 + 'px', top: from.y - r0 / 2 + 'px', width: r0 + 'px', height: r0 + 'px', background: `url(${img}) center/100% 100% no-repeat`,
+        transition: `transform ${0.45 * SPEED}s cubic-bezier(.3,.6,.4,1), opacity ${0.45 * SPEED}s ease-in` });
+      layer.appendChild(p);
+      requestAnimationFrame(() => requestAnimationFrame(() => { p.style.transform = `translate(${tx}px,${ty}px) scale(${3 + Math.random() * 2.5})`; p.style.opacity = '0'; }));
+      setTimeout(() => p.remove(), 500 * SPEED);
+    }
+  }, 35);
+}
+// 라운드에서 용 칩(흑룡·백룡) 주인이 칩을 가져갈 때: 용이 내려와 이긴 칸에 불을 뿜고 쓸어 감
+function dragonRound(d, target, done) {
+  const ov = document.createElement('div'); ov.className = 'dround'; document.body.appendChild(ov);
+  ov.innerHTML = `<div class="dr-flash ${d === 'b' ? 'blue' : 'red'}"></div><img class="dr-dg" src="${DRAGON_IMG[d]}" alt="">`;
+  const dg = ov.querySelector('.dr-dg');
+  try { if (ready()) { const t = actx.currentTime; thud(t, 0.55); thud(t + 0.45 * SPEED, 0.5); } } catch {}
+  buzz([40, 60, 120]);
+  setTimeout(() => {
+    const a = dg.getBoundingClientRect(), b = target.getBoundingClientRect();
+    breathFire(d, { x: a.left + a.width / 2, y: a.top + a.height * 0.62 }, { x: b.left + b.width / 2, y: b.top + b.height / 2 }, 900 * SPEED, ov);
+    target.classList.add('burn');
+  }, 450 * SPEED);
+  setTimeout(() => { target.classList.remove('burn'); ov.classList.add('out'); setTimeout(() => ov.remove(), 350 * SPEED); done(); }, 1500 * SPEED);
+}
 // 신화 칩(핑크 다이아·흑룡·백룡)을 가져갈 때: 지나간 길에 불꽃·빛 꼬리
 const MYTH_FX = { bdragon: ['#7fd0ff', '#2a8cff', '#0a2a9a'], wdragon: ['#ffd27a', '#ff3b0a', '#8a0f00'], pinkdia: ['#ffffff', '#ff8ad8', '#c2187a'] };
 function mythTrail(node, a, dx, dy) {
@@ -1460,7 +1508,7 @@ function showNumBet() {
   const sel = { t: null, s: null };
   if (ONLINE && step === 2 && meFirst) { const p = ONLINE.pend1(); if (p && p.v) Object.assign(sel, p.v); }
   if (ONLINE && myDone && mine) { const p = ONLINE.pend(); if (p && p.v) Object.assign(sel, p.v); }
-  const carry = G.carry ? `<div class="note">💰 이월된 팟 <b>${fmt(G.carry)}</b>점! 이번에 혼자 맞히면 다 가져가요</div>` : '';
+  const carry = G.carry ? `<div class="note">💰 이월된 칩 <b>${fmt(G.carry)}</b>점! 이번에 혼자 맞히면 다 가져가요</div>` : '';
   const col = step === 2 && !meFirst ? `<div class="note">${oppLabel()}가 ${COL_TXT[G.firstCol]} 패를 걸었어요 <span class="muted small">(${COL_SET[G.firstCol]} 중 하나)</span></div>` : '';
   const turnTxt = mine ? (step === 1 ? '선 · 내가 먼저 걸어요' : '후 · 내 차례') : (step === 1 ? `선 · ${oppLabel()}가 먼저 거는 중...` : `후 · ${oppLabel()}가 거는 중...`);
   app.innerHTML = header() + qText(q) + carry + col + `
@@ -1533,7 +1581,7 @@ function showNumResult(prev) {
   const who = (p) => (p === ME ? '나' : oppLabel());
   const notes = [];
   if (r.hit.A && r.hit.B) notes.push(`둘 다 맞혔어요! 각자 자기 패를 돌려받아요${r.carryIn ? ` · 이월 ${fmt(r.carryIn)}점은 반씩` : ''}`);
-  else if (r.hit.A || r.hit.B) { const w = r.hit.A ? 'A' : 'B'; notes.push(`🎉 ${who(w)} 혼자 맞혀서 팟 <b>${fmt(r.pot)}</b>점을 가져가요`); }
+  else if (r.hit.A || r.hit.B) { const w = r.hit.A ? 'A' : 'B'; notes.push(`🎉 ${who(w)} 혼자 맞혀서 칩 <b>${fmt(r.pot)}</b>점을 다 가져가요`); }
   else if (!r.carryOut) notes.push(`둘 다 틀려서 패 ${fmt(r.lost)}점이 사라졌어요 (연장전은 이월 없음)`);
   else notes.push(`둘 다 틀렸어요! <b>${fmt(r.carryOut)}</b>점이 다음 라운드로 이월돼요${r.lost ? ` (최대 ${fmt(RULES.CARRY_MAX)}점, 넘친 ${fmt(r.lost)}점은 사라짐)` : ''}`);
   for (const p of ['A', 'B']) {
@@ -1562,7 +1610,9 @@ function showNumResult(prev) {
     later(700, () => { // 정답 공개
       show('ans'); show('src'); show('rep'); bindRep(q);
       app.querySelector(`.slot[data-id="${r.winningSlot}"]`)?.classList.add('win');
-      later(800, () => { // 패 이동: 혼자 맞힌 사람에게 다, 둘 다 맞히면 각자, 둘 다 틀리면 가운데로
+      const dragonP = ['A', 'B'].find((p) => r.potGain[p] > 0 && (SKINS[SKIN[p]] || {}).dragon);
+      const go = (f) => (dragonP ? dragonRound(SKINS[SKIN[dragonP]].dragon, app.querySelector(`.slot[data-id="${r.winningSlot}"]`), f) : later(800, f));
+      go(() => { // 패 이동: 혼자 맞힌 사람에게 다, 둘 다 맞히면 각자, 둘 다 틀리면 가운데로
         const solo = r.hit.A !== r.hit.B ? (r.hit.A ? 'A' : 'B') : null;
         for (const [p, cls] of [[ME, '.ms'], [AI, '.as']]) {
           const st = app.querySelector(`.slot[data-id="${b[p].s}"] ${cls}`); if (!st) continue;
@@ -3011,27 +3061,15 @@ function finale(win, dragonOf, done) {
   if (!dragonOf) return winLose();
   // 용이 내려와 불을 뿜고 칩을 쓸어 감
   const blue = dragonOf === 'b';
-  ov.innerHTML = `<div class="fd ${blue ? 'blue' : 'red'}"><img class="dg" src="${DRAGON_IMG[dragonOf]}" alt=""><canvas id="fire" width="360" height="420"></canvas><div class="pot">${chips(9, 'ai')}</div><div class="fsub">${blue ? '흑룡' : '백룡'}이 칩을 쓸어 갑니다</div></div>`;
-  const cv = ov.querySelector('#fire'), x = cv.getContext('2d'); const parts = []; const t0 = performance.now();
-  const cols = blue ? ['#ffffff', '#9fe0ff', '#2a8cff', '#0a2a9a'] : ['#ffffff', '#ffe08a', '#ff7a00', '#c01000'];
-  const step = (now) => {
-    const t = (now - t0) / (1000 * SPEED);
+  ov.innerHTML = `<div class="fd ${blue ? 'blue' : 'red'}"><img class="dg" src="${DRAGON_IMG[dragonOf]}" alt=""><div class="pot">${chips(9, 'ai')}</div><div class="fsub">${blue ? '흑룡' : '백룡'}이 칩을 쓸어 갑니다</div></div>`;
+  setTimeout(() => {
     if (!ov.isConnected) return;
-    x.clearRect(0, 0, 360, 420); x.globalCompositeOperation = 'lighter';
-    if (t > 0.55 && t < 1.6) for (let k = 0; k < 9; k++) parts.push({ x: 180 + (Math.random() - 0.5) * 6, y: 128, vx: (Math.random() - 0.5) * 2.6, vy: 4 + Math.random() * 3, life: 0, max: 26 + Math.random() * 14 });
-    for (const p of parts) {
-      p.x += p.vx; p.y += p.vy; p.vx *= 1.02; p.life++;
-      const f = p.life / p.max, r = 4 + f * 22, c = cols[Math.min(3, Math.floor(f * 4))];
-      const g = x.createRadialGradient(p.x, p.y, 0, p.x, p.y, r); g.addColorStop(0, c); g.addColorStop(1, 'transparent');
-      x.globalAlpha = Math.max(0, 1 - f); x.fillStyle = g; x.beginPath(); x.arc(p.x, p.y, r, 0, 7); x.fill();
-    }
-    for (let i = parts.length - 1; i >= 0; i--) if (parts[i].life > parts[i].max) parts.splice(i, 1);
-    x.globalAlpha = 1;
-    if (t > 1.1) ov.querySelector('.pot').classList.add('swept');
-    if (t < 2.6) requestAnimationFrame(step); else winLose();
-  };
+    const a = ov.querySelector('.dg').getBoundingClientRect(), b = ov.querySelector('.pot').getBoundingClientRect();
+    breathFire(dragonOf, { x: a.left + a.width / 2, y: a.top + a.height * 0.62 }, { x: b.left + b.width / 2, y: b.top + b.height / 2 }, 1050 * SPEED, ov);
+  }, 550 * SPEED);
+  setTimeout(() => { const p = ov.querySelector('.pot'); if (p) p.classList.add('swept'); }, 1100 * SPEED);
+  setTimeout(() => { if (ov.isConnected) winLose(); }, 2600 * SPEED);
   if (window.chipSweep) setTimeout(() => chipSweep(), 1100 * SPEED);
-  requestAnimationFrame(step);
 }
 
 // 게임 중 메인으로: AI전은 바로 그만두기, 온라인은 5분 안에 돌아오면 이어서 (안 오면 기권)
