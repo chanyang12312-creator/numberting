@@ -2859,6 +2859,8 @@ async function refreshProfile() {
   try { const net = await getNet(); if (ONUSER) ONPROFILE = (await net.get('users/' + ONUSER.uid)) || ONPROFILE; } catch {}
   return ONPROFILE;
 }
+// 계정 수정 때 날짜를 오늘로 맞춤 (서버 규칙: 저장된 날짜가 오늘±1일이어야 수정 가능)
+const dayFix = (u) => { const day = kstDay(); return { day, earned: u && u.day === day ? u.earned || 0 : 0 }; };
 // 지갑 칩 적립 (하루 한도 안에서). 반환: 실제로 들어간 칩
 async function addChips(amount) {
   const net = await getNet(); let got = 0;
@@ -2875,7 +2877,7 @@ async function useItem(id) { // 아이템 1개 소모
   await net.tx(async (t) => {
     const u = await t.get('users/' + ONUSER.uid); if (!u) return;
     const items = { ...((u.inv || {}).items || {}) }; if (!(items[id] > 0)) return;
-    items[id]--; t.update('users/' + ONUSER.uid, { 'inv.items': items });
+    items[id]--; t.update('users/' + ONUSER.uid, { 'inv.items': items, ...dayFix(u) });
   });
   await refreshProfile();
 }
@@ -2909,7 +2911,7 @@ async function unlockAll(net) {
       i.chips = [...new Set([...(i.chips || []), ...Object.keys(SKINS)])];
       i.tables = [...new Set([...(i.tables || []), ...Object.keys(TABLES)])];
       i.chars = [...new Set([...(i.chars || []), ...CHAR_ORDER])];
-      t.update('users/' + ONUSER.uid, { inv: i }); res = 'ok';
+      t.update('users/' + ONUSER.uid, { inv: i, ...dayFix(u) }); res = 'ok';
     });
   } catch (e) { res = '해금하지 못했어요 (' + (e.code || e.message) + ')'; }
   await refreshProfile();
@@ -2961,7 +2963,7 @@ async function buy(net, kind, id) {
         for (const k of ['chips', 'tables', 'chars']) i[k] = [...new Set([...(i[k] || []), ...(g[k] || [])])];
         i.items = { ...i.items }; for (const [k, n] of Object.entries(g.items || {})) i.items[k] = (i.items[k] || 0) + n;
       } else { if ((i[kind] || []).includes(id)) { res = '이미 가지고 있어요'; return; } i[kind] = [...(i[kind] || []), id]; }
-      up.inv = i; t.update('users/' + ONUSER.uid, up); res = 'ok';
+      up.inv = i; Object.assign(up, dayFix(u)); t.update('users/' + ONUSER.uid, up); res = 'ok';
     });
   } catch (e) { res = '사지 못했어요 (' + (e.code || e.message) + ')'; }
   await refreshProfile();
@@ -2970,7 +2972,7 @@ async function buy(net, kind, id) {
 }
 async function equip(net, kind, id, quiet = false) {
   const key = { chips: 'chip', tables: 'table', chars: 'char' }[kind];
-  try { await net.update('users/' + ONUSER.uid, { ['eq.' + key]: id }); } catch {}
+  try { await net.update('users/' + ONUSER.uid, { ['eq.' + key]: id, ...dayFix(ONPROFILE) }); } catch {}
   await refreshProfile();
   if (kind === 'tables') applyTable(id);
   renderShop(net, quiet ? `${nameOf(kind, id)}을(를) 사서 장착했어요!` : `${nameOf(kind, id)} 장착!`);
