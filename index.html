@@ -320,6 +320,11 @@
   .bet-slot { cursor:pointer; } .slot .stack .chip.tile { width:38px; height:38px; }
   .slot.hidden-ai { margin-top:6px; border:1.5px dashed #c9a24a; background:rgba(201,162,74,.08); }
   .slot.both { background:linear-gradient(90deg, rgba(45,106,224,.3), rgba(255,120,110,.22)); border:1.5px solid #c9a24a; }
+  .tw { display:inline-flex; flex-direction:column; align-items:center; gap:2px; cursor:pointer; }
+  .tw em { font:800 12px var(--num); font-style:normal; color:#ffe7b0; text-shadow:0 1px 2px #000; line-height:1; }
+  .tw.sel .chip.tile { transform:translateY(-6px); box-shadow:0 0 0 3px var(--gold, #e9a920), 0 6px 12px rgba(0,0,0,.35); }
+  .myth { position:fixed; z-index:60; pointer-events:none; border-radius:50%; opacity:0; animation:mythf .7s ease-out forwards; }
+  @keyframes mythf { 0% { opacity:0; transform:scale(.3); } 25% { opacity:1; transform:scale(1.15); } 100% { opacity:0; transform:scale(.5) translateY(-10px); } }
   /* 연장전 시작 연출 */
   .otv { position:fixed; inset:0; z-index:80; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; overflow:hidden;
     background:radial-gradient(circle at 50% 45%, #5a0d12 0%, #1d0406 70%); animation:otfade 3.8s forwards; }
@@ -1411,6 +1416,25 @@ function sweepTo(node, target, scale = 0.6) {
   const dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2);
   requestAnimationFrame(() => requestAnimationFrame(() => { c.style.transform = `translate(${dx}px,${dy}px) scale(${scale})`; c.style.opacity = '0.2'; }));
   setTimeout(() => c.remove(), 600 * SPEED + 30);
+  mythTrail(node, a, dx, dy);
+}
+// 신화 칩(핑크 다이아·흑룡·백룡)을 가져갈 때: 지나간 길에 불꽃·빛 꼬리
+const MYTH_FX = { bdragon: ['#7fd0ff', '#2a8cff', '#0a2a9a'], wdragon: ['#ffd27a', '#ff3b0a', '#8a0f00'], pinkdia: ['#ffffff', '#ff8ad8', '#c2187a'] };
+function mythTrail(node, a, dx, dy) {
+  const sk = [...node.querySelectorAll('.chip')].map((el) => (el.className.match(/\bsk-(\w+)/) || [])[1]).find((id) => MYTH_FX[id]);
+  if (!sk) return;
+  const [c1, c2, c3] = MYTH_FX[sk], N = 22, x0 = a.left + a.width / 2, y0 = a.top + a.height / 2;
+  // 다크 모드에서도 안 어두워지게 SVG 그림으로 (CSS 그라데이션은 삼성 인터넷 다크 모드에서 어두워짐)
+  const img = svgURL(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><defs><radialGradient id="g"><stop offset="0" stop-color="${c1}"/><stop offset=".45" stop-color="${c2}"/><stop offset="1" stop-color="${c3}" stop-opacity="0"/></radialGradient></defs><circle cx="10" cy="10" r="10" fill="url(#g)"/></svg>`);
+  for (let i = 0; i < N; i++) {
+    const f = i / N, d = document.createElement('div'), r = 18 + Math.random() * 16;
+    d.className = 'myth';
+    Object.assign(d.style, { left: x0 + dx * f + (Math.random() - 0.5) * 16 - r / 2 + 'px', top: y0 + dy * f + (Math.random() - 0.5) * 16 - r / 2 + 'px', width: r + 'px', height: r + 'px',
+      background: `url(${img}) center/100% 100% no-repeat`, animationDelay: f * 0.5 * SPEED + 's', animationDuration: 0.7 * SPEED + 's' });
+    document.body.appendChild(d); setTimeout(() => d.remove(), (0.5 * f + 0.8) * 1000 * SPEED);
+  }
+  try { if (ready()) { const t = actx.currentTime; thud(t, 0.35); } } catch {}
+  buzz(25);
 }
 
 // ---------- 넘버팅 모드: 칸·패 ----------
@@ -1420,8 +1444,9 @@ const slotCls = (s) => (s.kind === ME ? 'mine' : s.kind === AI ? 'theirs' : s.ki
 const slotVal = (s, unit) => `<div class="val">${fmtU(s.value, unit)} <span class="muted small">${slotLabel(s)}</span></div>`;
 const COL_TXT = { black: '⚫ 검정', white: '⚪ 흰색' };
 const COL_SET = { black: '100·300·500', white: '200·400' };
-const tile = (t, cls) => `<i class="chip tile ${cls} ${skinCls(cls)} c-${tileColor(t)}" data-t="${t}"><b>${t}</b><s></s></i>`;
-const tileBack = (col) => `<i class="chip tile back c-${col}"><b></b><s></s></i>`;
+// 패: 칩 그림 위에는 숫자를 안 쓰고, 칩 아래에 100~500 표시
+const tile = (t, cls) => `<span class="tw${/\bsel\b/.test(cls) ? ' sel' : ''}" data-t="${t}"><i class="chip tile ${cls} ${skinCls(cls)} c-${tileColor(t)}"><s></s></i><em>${t}</em></span>`;
+const tileBack = (col) => `<span class="tw"><i class="chip tile back c-${col}"><s></s></i><em>?</em></span>`;
 const handHtml = (p, cls, sel = null) => G.hand[p].slice().sort((x, y) => x - y).map((t) => tile(t, cls + (t === sel ? ' sel' : ''))).join('');
 const oppLabel = () => (ONLINE ? esc(ONLINE.oppNick()) : 'AI');
 
@@ -1459,7 +1484,7 @@ function showNumBet() {
   refresh();
   const locked = () => myDone || (ONLINE && ONLINE.now() > ONLINE.deadline());
   if (mine) {
-    $('#myHand').onclick = (e) => { const el = e.target.closest('.tile'); if (!el || locked()) return; sel.t = Number(el.dataset.t); chipPick(); berr(''); refresh(); };
+    $('#myHand').onclick = (e) => { const el = e.target.closest('[data-t]'); if (!el || locked()) return; sel.t = Number(el.dataset.t); chipPick(); berr(''); refresh(); };
     app.querySelectorAll('.bet-slot').forEach((el) => el.onclick = () => {
       if (locked()) return;
       if (!sel.t) return berr('먼저 아래에서 패를 고르세요');
