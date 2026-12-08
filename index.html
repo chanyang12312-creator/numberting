@@ -489,12 +489,12 @@ function resolveQuiz(correct, answers) {
 // AI: 정답에 오차를 섞어 "대충 아는" 상태를 흉내. 난이도 = 오차 크기 + 베팅 전략
 
 
-// 난이도 = 답이 얼마나 정확한지(오차), 낮은 단계는 가끔 아무렇게나 베팅
+// 난이도 = 답이 얼마나 정확한지(오차), 낮은 단계는 가끔 아무렇게나 베팅하고 상대 답을 참고하지 않음(noOpp)
 // sigma: 숫자 문제 오차(로그 배율), yearSd: 연도 문제 오차(년)
 const LEVELS = {
-  l1: { name: '입문', sigma: 0.56, yearSd: 34, randomBet: 0.6, pick: 'random', reward: 0.25 },
-  l2: { name: '초보', sigma: 0.40, yearSd: 24, randomBet: 0.2, pick: 'random', reward: 0.5 },
-  l3: { name: '중수', sigma: 0.29, yearSd: 14, randomBet: 0, pick: 'random', reward: 0.75 },
+  l1: { name: '입문', sigma: 0.56, yearSd: 34, randomBet: 0.7, noOpp: true, pick: 'random', reward: 0.25 },
+  l2: { name: '초보', sigma: 0.40, yearSd: 24, randomBet: 0.3, noOpp: true, pick: 'random', reward: 0.5 },
+  l3: { name: '중수', sigma: 0.29, yearSd: 14, randomBet: 0.1, pick: 'random', reward: 0.75 },
   l4: { name: '고수', sigma: 0.19, yearSd: 8, randomBet: 0, pick: 'known', reward: 1 },
   l5: { name: '초고수', sigma: 0.03, yearSd: 1, randomBet: 0, pick: 'known', reward: 1.5 },
 };
@@ -572,7 +572,7 @@ class AIPlayer {
       const w1 = 1 / (sd * sd), w2 = 1 / (osd * osd);
       mu = (mu * w1 + om * w2) / (w1 + w2); sd = Math.sqrt(1 / (w1 + w2));
     };
-    if (oppAns != null) mix(oppAns, this._sd(this.q, LEVELS.l3));
+    if (oppAns != null && !this.cfg.noOpp) mix(oppAns, this._sd(this.q, LEVELS.l3)); // 낮은 단계는 상대 답을 참고 안 함
     // AI 칸 숫자는 숨겨져 있음 → "정답이 이쯤이면 AI 칸은 이쯤"을 여러 번 뽑아 보고 각 칸이 이기는 비율을 셈
     const vis = board.slots.filter((s) => s.kind !== 'ai'), ai = board.slots.find((s) => s.kind === 'ai');
     const out = board.slots.map(() => 0), N = 240;
