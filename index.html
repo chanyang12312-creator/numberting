@@ -2896,6 +2896,25 @@ function shopCard({ id, kind, name, grade, price, img, sub = '' }) {
     : `<button class="sbtn buy" data-k="${kind}" data-id="${id}">${price ? fmt(price) + '칩' : '무료'}</button>`;
   return `<div class="scard g${gradeRank(grade)}" style="--gc:${GRADE_COL[grade] || '#c9b8a8'}">${img}<b>${esc(name)}</b><span class="sg">${grade}${kind === 'items' ? ` · 보유 ${owned}개` : ''}</span>${sub ? `<span class="ss">${esc(sub)}</span>` : ''}${btn}</div>`;
 }
+// 운영자 해금: 주소 ?unlock=비밀값 의 SHA-256 이 맞을 때만 상점에 버튼이 보임 (비밀값은 코드에 없음)
+const OWNER_HASH = 'be1bf5735060c14359ae19adfdf7c17ab53bd7f92fd4d0583094044ccebc0150';
+let OWNER_OK = false;
+(async () => { try { const k = new URLSearchParams(location.search).get('unlock'); if (k && (await sha(k)) === OWNER_HASH) OWNER_OK = true; } catch {} })();
+async function unlockAll(net) {
+  let res = '';
+  try {
+    await net.tx(async (t) => {
+      const u = await t.get('users/' + ONUSER.uid); if (!u) { res = '계정을 찾지 못했어요'; return; }
+      const i = { chips: [], tables: [], chars: [], items: {}, ...(u.inv || {}) };
+      i.chips = [...new Set([...(i.chips || []), ...Object.keys(SKINS)])];
+      i.tables = [...new Set([...(i.tables || []), ...Object.keys(TABLES)])];
+      i.chars = [...new Set([...(i.chars || []), ...CHAR_ORDER])];
+      t.update('users/' + ONUSER.uid, { inv: i }); res = 'ok';
+    });
+  } catch (e) { res = '해금하지 못했어요 (' + (e.code || e.message) + ')'; }
+  await refreshProfile();
+  renderShop(net, res === 'ok' ? '칩·테이블·캐릭터를 전부 해금했어요!' : res);
+}
 function renderShop(net, msg = '') {
   const p = ONPROFILE || {};
   const tabs = { chips: '칩', tables: '테이블', chars: '캐릭터', items: '아이템', bundles: '묶음' };
@@ -2910,12 +2929,13 @@ function renderShop(net, msg = '') {
     const btn = !c.left ? `<button class="sbtn on" disabled>다 가지고 있어요</button>` : `<button class="sbtn buy" data-k="bundles" data-id="${id}">${fmt(c.price)}칩에 사기</button>`;
     return `<div class="scard wide">${b.set ? pics : ''}<b>${esc(b.name)}</b><span class="ss">${esc(bundleDesc(b))}</span>${c.left ? `<span class="ss"><s>${fmt(c.was)}</s> → <b class="gp">${fmt(c.price)}칩</b> (${Math.round((1 - c.price / c.was) * 100)}% 할인)</span>` : ''}${btn}</div>`; }).join('');
   app.innerHTML = `<button class="homebtn sm" id="gHome2">⌂ 메인으로</button>
-    <div class="shop-top"><h1>상점</h1><div class="wallet">지갑 <b>${fmt(p.chips || 0)}</b>칩</div></div>
+    <div class="shop-top"><h1>상점</h1><div class="wallet">지갑 <b>${fmt(p.chips || 0)}</b>칩</div></div>${OWNER_OK ? '<button class="primary" id="unlockAll">🔓 칩·테이블·캐릭터 전부 해금</button>' : ''}
     ${msg ? `<div class="note">${esc(msg)}</div>` : ''}
     <div class="stabs">${Object.entries(tabs).map(([k, v]) => `<button data-t="${k}" class="${k === SHOP_TAB ? 'on' : ''}">${v}</button>`).join('')}</div>
     <div class="sgrid">${grid}</div>
     <p class="muted small center">AI 대전에서 이기면 칩이 쌓여요 (하루 최대 ${fmt(ON_RULE.DAILY_MAX)}칩)</p>`;
   $('#gHome2').onclick = showMain;
+  if ($('#unlockAll')) $('#unlockAll').onclick = () => unlockAll(net);
   app.querySelectorAll('.stabs button').forEach((b) => b.onclick = () => { SHOP_TAB = b.dataset.t; renderShop(net); });
   app.querySelectorAll('.sbtn.eq').forEach((b) => b.onclick = () => equip(net, b.dataset.k, b.dataset.id));
   app.querySelectorAll('.sbtn.buy').forEach((b) => b.onclick = () => buy(net, b.dataset.k, b.dataset.id));
