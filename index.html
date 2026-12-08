@@ -318,6 +318,7 @@
   .stack.hand { flex-wrap:wrap; gap:6px; } .stack.hand .chip+.chip { margin-left:0; }
   .stack.hand .chip.tile.sel { transform:translateY(-6px); box-shadow:0 0 0 3px var(--gold, #e9a920), 0 6px 12px rgba(0,0,0,.35); }
   .bet-slot { cursor:pointer; } .slot .stack .chip.tile { width:38px; height:38px; }
+  .slot.hidden-ai { margin-top:6px; border:1.5px dashed #c9a24a; background:rgba(201,162,74,.08); }
   .slot.both { background:linear-gradient(90deg, rgba(45,106,224,.3), rgba(255,120,110,.22)); border:1.5px solid #c9a24a; }
   /* 연장전 시작 연출 */
   .otv { position:fixed; inset:0; z-index:80; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; overflow:hidden;
@@ -352,7 +353,8 @@ const RULES = {
   FIXED_SLOT: 1,
   // 넘버팅 모드
   TILES: [100, 200, 300, 400, 500], // 패 5장, 다 쓰면 다시 받음
-  ONE_BONUS: 100,       // 고정 칸 1로 이기면 +100
+  ONE_MULT: 2,          // 고정 칸 1로 이기면 팟에서 받는 점수 2배
+  AI_HIDDEN_P: 0.24,    // AI 칸은 결과 때까지 숨김. 숨긴 칸이 이길 확률(시뮬레이션 값, AI 상대가 참고)
   CLOSEST_BONUS: 100,   // 이긴 칸이 내 답 칸이면 +100
   OT_GOAL: 1000,        // 연장전: 같은 점수에서 시작, 먼저 1000점 더
   ROUND_OPTIONS: [5, 10, 15],
@@ -442,7 +444,7 @@ function resolveNum(board, correct, bets, carry = 0, noCarry = false) {
   else if (hit.B) potGain.B = pot;
   else if (noCarry) lost = pot; else carryOut = pot;
   const one = { A: 0, B: 0 }, close = { A: 0, B: 0 };
-  if (ws.kind === 'one') for (const p of ['A', 'B']) if (hit[p]) one[p] = RULES.ONE_BONUS;
+  if (ws.kind === 'one') for (const p of ['A', 'B']) if (hit[p]) one[p] = potGain[p] * (RULES.ONE_MULT - 1); // 2배 → 받은 만큼 한 번 더
   for (const p of ownersOf(ws.kind)) close[p] = RULES.CLOSEST_BONUS;
   const gain = { A: potGain.A + one.A + close.A, B: potGain.B + one.B + close.B };
   return { winningSlot: w, kind: ws.kind, pot, hit, potGain, one, close, gain, carryOut, lost };
@@ -571,15 +573,19 @@ class AIPlayer {
       mu = (mu * w1 + om * w2) / (w1 + w2); sd = Math.sqrt(1 / (w1 + w2));
     };
     if (oppAns != null) mix(oppAns, this._sd(this.q, LEVELS.l3));
-    const ai = board.slots.find((s) => s.kind === 'ai');
-    if (ai) mix(ai.value, this._sd(this.q, LEVELS[RULES.AI_SLOT_LEVEL]));
-    const vals = board.slots.map((s) => s.value);
-    const cdf = (v) => normCdf((this._to(v) - mu) / sd);
-    return vals.map((v, i) => {
-      const lo = i === 0 ? 0 : cdf(v);
-      const hi = i + 1 < vals.length ? cdf(vals[i + 1]) : 1;
-      return Math.max(0, hi - lo);
-    });
+    // AI 칸 숫자는 숨겨져 있음 → "정답이 이쯤이면 AI 칸은 이쯤"을 여러 번 뽑아 보고 각 칸이 이기는 비율을 셈
+    const vis = board.slots.filter((s) => s.kind !== 'ai'), ai = board.slots.find((s) => s.kind === 'ai');
+    const out = board.slots.map(() => 0), N = 240;
+    const aiSd = this._sd(this.q, LEVELS[RULES.AI_SLOT_LEVEL]);
+    const tv = vis.map((s) => this._to(s.value));
+    for (let n = 0; n < N; n++) {
+      const t = mu + gauss(this.rng) * sd;
+      let win = vis[0].id, best = -Infinity;
+      vis.forEach((s, i) => { if (tv[i] <= t && tv[i] > best) { best = tv[i]; win = s.id; } });
+      if (ai) { const a = t + gauss(this.rng) * aiSd; if (a <= t && a > best) win = ai.id; }
+      out[win] += 1 / N;
+    }
+    return out;
   }
 
   // 패 1장 + 칸 1개. 확신이 클수록 큰 패 (내 패 크기는 잃을 때만 영향)
@@ -755,7 +761,7 @@ class NumGame extends BaseGame {
       const L = P.A > P.B ? 'A' : P.B > P.A ? 'B' : null;
       if (L) {
         const T = other(L), rem = this.rounds - this.round;
-        const best = P[T] + this.carry + maxTiles(this.hand.A, rem) + maxTiles(this.hand.B, rem) + rem * Math.max(RULES.ONE_BONUS, RULES.CLOSEST_BONUS);
+        const best = P[T] + RULES.ONE_MULT * (this.carry + maxTiles(this.hand.A, rem) + maxTiles(this.hand.B, rem)) + rem * RULES.CLOSEST_BONUS;
         if (best < P[L]) { this.cold = true; return this._end(L); }
       }
     }
@@ -962,13 +968,13 @@ function showHelp() {
   const num = [
     '매 라운드 문제 후보 2개 중 하나를 번갈아 골라요. 정답은 숫자예요.',
     '각자 답을 1개씩 적어요. (2 ~ 1억)',
-    '판에는 칸 5개가 생겨요: 고정 칸 1 · 내 답 · 상대 답 · 두 답의 평균 · AI(고수)의 추측.',
+    '판에는 칸 5개가 생겨요: 고정 칸 1 · 내 답 · 상대 답 · 두 답의 평균 · AI 칸. AI 칸은 고수 수준의 추측인데, 숫자와 위치를 결과 때까지 숨겨요.',
     '정답을 넘지 않으면서 가장 가까운 칸이 이겨요. 모든 칸이 넘으면 1이 이겨요.',
     '패는 100·200·300·400·500 다섯 장. 매 라운드 한 장을 한 칸에 걸어요. 쓴 패는 다시 못 쓰고, 다 쓰면 새로 받아요.',
     '선이 먼저 걸고, 후는 선이 건 패의 색만 보고 걸어요. (100·300·500 검정, 200·400 흰색) 선후는 라운드마다 바뀌어요.',
     '이긴 칸에 혼자 걸었으면 걸린 패 두 장을 다 가져가요. 둘 다 맞히면 각자 자기 패를 돌려받아요.',
     '둘 다 틀리면 두 패가 다음 라운드로 이월돼요. 다음에 혼자 맞힌 사람이 다 가져가요.',
-    `보너스: 1 칸으로 이기면 +${RULES.ONE_BONUS}, 이긴 칸이 내 답이면 +${RULES.CLOSEST_BONUS}.`,
+    `1 칸으로 이기면 받는 점수 ${RULES.ONE_MULT}배! 이긴 칸이 내 답이면 보너스 +${RULES.CLOSEST_BONUS}.`,
     '정해진 라운드가 끝나면 점수 많은 쪽 승리. 남은 판을 다 따도 못 뒤집으면 콜드게임으로 끝나요.',
     `마지막 라운드에 둘 다 틀리거나 동점이면 연장전! 둘 다 낮은 쪽 점수에서 다시 시작해 먼저 ${fmt(RULES.OT_GOAL)}점을 더 따면 이겨요.`,
     '시간 안에 못 걸면 가장 작은 패가 자동으로 1 칸에 걸려요. 점수 100점 = 지갑 1칩.',
@@ -1441,7 +1447,8 @@ function showNumBet() {
   app.innerHTML = header() + qText(q) + carry + col + `
     <div class="turn ${mine ? 'my' : 'ai'}">${turnTxt}</div>
     <div class="label">${mine ? '패를 고르고 걸 칸을 누르세요' : meFirst && step === 2 ? '내 패는 걸어 뒀어요. 상대를 기다리는 중' : ''}</div>
-    <div class="board">${slots.map((s) => `<div class="slot ${slotCls(s)} bet-slot" data-id="${s.id}">${slotVal(s, q.unit)}<div class="stack" data-id="${s.id}"></div></div>`).join('')}</div>
+    <div class="board">${slots.filter((s) => s.kind !== 'ai').map((s) => `<div class="slot ${slotCls(s)} bet-slot" data-id="${s.id}">${slotVal(s, q.unit)}<div class="stack" data-id="${s.id}"></div></div>`).join('')}</div>
+    ${slots.filter((s) => s.kind === 'ai').map((s) => `<div class="slot fixed hidden-ai bet-slot" data-id="${s.id}"><div class="val">? <span class="muted small">AI 칸 · 숫자와 위치는 결과 때 공개</span></div><div class="stack" data-id="${s.id}"></div></div>`).join('')}
     <div class="err" id="berr"></div>
     <div class="trays">
       <div class="tray"><span class="tl me-b">내 패</span><div class="stack hand" id="myHand"></div></div>
@@ -1511,7 +1518,7 @@ function showNumResult(prev) {
   else if (r.lost) notes.push(`둘 다 틀려서 패 ${fmt(r.lost)}점이 사라졌어요 (연장전은 이월 없음)`);
   else notes.push(`둘 다 틀렸어요! <b>${fmt(r.carryOut)}</b>점이 다음 라운드로 이월돼요`);
   for (const p of ['A', 'B']) {
-    if (r.one[p]) notes.push(`1 칸 보너스 +${RULES.ONE_BONUS} · ${who(p)}`);
+    if (r.one[p]) notes.push(`1 칸 적중! 점수 ${RULES.ONE_MULT}배 (+${fmt(r.one[p])}) · ${who(p)}`);
     if (r.close[p]) notes.push(`🎯 가까운 답 보너스 +${RULES.CLOSEST_BONUS} · ${who(p)}`);
     if (r.auto && r.auto[p]) notes.push(`${who(p)}: 시간 안에 못 걸어서 가장 작은 패가 1에 걸렸어요`);
   }
