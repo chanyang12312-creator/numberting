@@ -376,6 +376,8 @@ const RULES = {
   AI_HIDDEN_P: 0.24,    // AI 칸은 결과 때까지 숨김. 숨긴 칸이 이길 확률(시뮬레이션 값, AI 상대가 참고)
   CLOSEST_BONUS: 100,   // 이긴 칸이 내 답 칸이면 +100
   CARRY_MAX: 500,       // 이월 팟 최대 점수. 넘친 점수는 사라짐
+  BOOST_FROM: 5,        // 5라운드부터: 라운드가 끝났을 때 점수 차가
+  BOOST_GAP: 1000,      // 1,000점 이상이면 뒤진 쪽은 다음 라운드에 맞히면 건 칩 2배 (플레이어당 1번, 1 칸 2배와 안 겹침)
   OT_GOAL: 1000,        // 연장전: 같은 점수에서 시작, 먼저 1000점 더
   ROUND_OPTIONS: [10, 20, 30],
   TARGETS: { 10: 2500, 20: 5000, 30: 7500 }, // 라운드 제한별 목표 점수. 먼저 넘으면 승리
@@ -453,7 +455,7 @@ function validNumBet(bet, board, hand) {
 }
 // 라운드 판정. bets: {A:{t,s}, B:{t,s}} (둘 다 있어야 함), carry: 이월된 팟, noCarry: 연장전(이월 없음)
 // 맞히면 자기가 건 패만큼 받음(+이월). 혼자 맞히면 이월 전부, 둘 다 맞히면 이월 반씩. 틀린 패는 사라지고, 둘 다 틀리면 두 패가 이월(최대 500)
-function resolveNum(board, correct, bets, carry = 0, noCarry = false) {
+function resolveNum(board, correct, bets, carry = 0, noCarry = false, boost = null) {
   const w = winningSlotId(board, correct), ws = board.slots[w];
   const pot = carry + bets.A.t + bets.B.t;
   const hit = { A: bets.A.s === w, B: bets.B.s === w };
@@ -465,8 +467,10 @@ function resolveNum(board, correct, bets, carry = 0, noCarry = false) {
   const one = { A: 0, B: 0 }, close = { A: 0, B: 0 };
   if (ws.kind === 'one') for (const p of ['A', 'B']) if (hit[p]) one[p] = potGain[p] * (RULES.ONE_MULT - 1); // 2배 → 받은 만큼 한 번 더
   for (const p of ownersOf(ws.kind)) close[p] = RULES.CLOSEST_BONUS;
-  const gain = { A: potGain.A + one.A + close.A, B: potGain.B + one.B + close.B };
-  return { winningSlot: w, kind: ws.kind, pot, hit, potGain, one, close, gain, carryOut, lost };
+  const dbl = { A: 0, B: 0 }; // 역전 찬스: 맞히면 건 칩만큼 한 번 더 (1 칸으로 이기면 1 칸 2배만)
+  if (boost && hit[boost] && ws.kind !== 'one') dbl[boost] = bets[boost].t;
+  const gain = { A: potGain.A + one.A + close.A + dbl.A, B: potGain.B + one.B + close.B + dbl.B };
+  return { winningSlot: w, kind: ws.kind, pot, hit, potGain, one, close, dbl, gain, carryOut, lost };
 }
 // 남은 라운드에 낼 수 있는 패 합계의 최댓값 (지금 패 → 다 쓰면 새 패)
 function maxTiles(hand, rem) {
@@ -717,6 +721,7 @@ class NumGame extends BaseGame {
     this.carry = 0;
     this.first = this.rng() < 0.5 ? 'A' : 'B'; // 선: 첫 라운드 랜덤, 이후 번갈아
     this.ot = null; // 연장전 { base, goal }
+    this.boost = null; this.boostUsed = { A: false, B: false }; // 역전 찬스: 이번 라운드 대상
     this._newChoices();
   }
   get second() { return other(this.first); }
@@ -752,7 +757,8 @@ class NumGame extends BaseGame {
     if (this.firstAuto || !this.bets[f] || tileColor(this.bets[f].t) !== this.firstCol) this.bets[f] = this.autoBet(f);
     const autoS = !this.bets[s];
     if (autoS) this.bets[s] = this.autoBet(s);
-    const res = resolveNum(this.board, this.question.answer, this.bets, this.carry, !!this.ot);
+    const res = resolveNum(this.board, this.question.answer, this.bets, this.carry, !!this.ot, this.boost);
+    res.boost = this.boost; this.boost = null;
     res.auto = { [f]: this.firstAuto, [s]: autoS };
     res.carryIn = this.carry;
     for (const p of ['A', 'B']) {
@@ -785,6 +791,8 @@ class NumGame extends BaseGame {
         return this._startOvertime('none');
       }
     }
+    const t = P.A < P.B ? 'A' : 'B';
+    if (this.round >= RULES.BOOST_FROM && Math.abs(P.A - P.B) >= RULES.BOOST_GAP && !this.boostUsed[t]) { this.boost = t; this.boostUsed[t] = true; res.boostNext = t; }
     this.first = other(this.first);
     this._next();
   }
@@ -793,7 +801,7 @@ class NumGame extends BaseGame {
     this.ot = { base: 0, goal: RULES.OT_GOAL, from: { ...this.pts }, why };
     this.pts = { A: 0, B: 0 };
     this.hand = { A: RULES.TILES.slice(), B: RULES.TILES.slice() };
-    this.carry = 0;
+    this.carry = 0; this.boost = null;
     this.otStartRound = this.round;
     this.first = other(this.first);
     this._next();
@@ -995,6 +1003,7 @@ function showHelp() {
     '이긴 칸에 걸었으면 내가 건 만큼 받아요. (300을 걸었으면 +300) 틀린 사람이 건 칩은 사라져요.',
     `둘 다 틀리면 두 칩이 다음 라운드로 이월돼요(최대 ${fmt(RULES.CARRY_MAX)}점, 넘치면 사라짐). 다음에 혼자 맞히면 이월 칩을 다 받고, 둘 다 맞히면 반씩 받아요.`,
     `1 칸으로 이기면 받는 점수 ${RULES.ONE_MULT}배! 이긴 칸이 내 답이면 보너스 +${RULES.CLOSEST_BONUS}.`,
+    `역전 찬스: ${RULES.BOOST_FROM}라운드부터 라운드가 끝났을 때 ${fmt(RULES.BOOST_GAP)}점 이상 뒤져 있으면, 다음 라운드에 맞히면 건 칩 2배! (한 게임에 1번, 1 칸으로 이기면 1 칸 2배만)`,
     `목표 점수를 먼저 넘으면 승리! (10라운드 ${fmt(RULES.TARGETS[10])} · 20라운드 ${fmt(RULES.TARGETS[20])} · 30라운드 ${fmt(RULES.TARGETS[30])}점)`,
     `라운드가 끝날 때까지 아무도 목표를 못 넘으면: 목표의 80%(10라운드 ${fmt(RULES.TARGETS[10] * RULES.WIN_LINE)}점) 이상인 사람이 있으면 점수 높은 쪽 승리, 둘 다 80% 미만이거나 동점이면 연장전.`,
     `같은 라운드에 둘 다 목표를 넘어도 연장전! 연장전은 점수를 0으로 초기화하고 먼저 ${fmt(RULES.OT_GOAL)}점을 따면 이겨요.`,
@@ -1554,9 +1563,10 @@ function showNumBet() {
   if (ONLINE && step === 2 && meFirst) { const p = ONLINE.pend1(); if (p && p.v) Object.assign(sel, p.v); }
   if (ONLINE && myDone && mine) { const p = ONLINE.pend(); if (p && p.v) Object.assign(sel, p.v); }
   const carry = G.carry ? `<div class="note">💰 이월된 칩 <b>${fmt(G.carry)}</b>점! 이번에 혼자 맞히면 다 받아요</div>` : '';
+  const bst = G.boost ? `<div class="note">🔥 역전 찬스! ${G.boost === ME ? '이번에 맞히면 <b>건 칩 2배</b>' : `${oppLabel()}가 이번에 맞히면 건 칩 2배`}</div>` : '';
   const col = step === 2 && !meFirst ? `<div class="note">${oppLabel()}가 ${COL_TXT[G.firstCol]} 패를 걸었어요 <span class="muted small">(${COL_SET[G.firstCol]} 중 하나)</span></div>` : '';
   const turnTxt = mine ? (step === 1 ? '선 · 내가 먼저 걸어요' : '후 · 내 차례') : (step === 1 ? `선 · ${oppLabel()}가 먼저 거는 중...` : `후 · ${oppLabel()}가 거는 중...`);
-  app.innerHTML = header() + qText(q) + carry + col + `
+  app.innerHTML = header() + qText(q) + carry + bst + col + `
     <div class="turn ${mine ? 'my' : 'ai'}">${turnTxt}</div>
     <div class="label">${mine ? '패를 고르고 걸 칸을 누르세요' : meFirst && step === 2 ? '내 패는 걸어 뒀어요. 상대를 기다리는 중' : ''}</div>
     <div class="board">${slots.filter((s) => s.kind !== 'ai').map((s) => `<div class="slot ${slotCls(s)} bet-slot" data-id="${s.id}">${slotVal(s, q.unit)}<div class="stack" data-id="${s.id}"></div></div>`).join('')}</div>
@@ -1631,9 +1641,11 @@ function showNumResult(prev) {
   else notes.push(`둘 다 틀렸어요! <b>${fmt(r.carryOut)}</b>점이 다음 라운드로 이월돼요${r.lost ? ` (최대 ${fmt(RULES.CARRY_MAX)}점, 넘친 ${fmt(r.lost)}점은 사라짐)` : ''}`);
   for (const p of ['A', 'B']) {
     if (r.one[p]) notes.push(`1 칸 적중! 점수 ${RULES.ONE_MULT}배 (+${fmt(r.one[p])}) · ${who(p)}`);
+    if (r.dbl && r.dbl[p]) notes.push(`🔥 역전 찬스 성공! 건 칩 2배 (+${fmt(r.dbl[p])}) · ${who(p)}`);
     if (r.close[p]) notes.push(`🎯 가까운 답 보너스 +${RULES.CLOSEST_BONUS} · ${who(p)}`);
     if (r.auto && r.auto[p]) notes.push(`${who(p)}: 시간 안에 못 걸어서 가장 작은 패가 1에 걸렸어요`);
   }
+  if (r.boostNext) notes.push(`🔥 ${fmt(RULES.BOOST_GAP)}점 이상 차이! ${who(r.boostNext)} 다음 라운드 역전 찬스 (맞히면 건 칩 2배)`);
   if (G.cold) notes.push('콜드게임! 남은 라운드를 다 따도 뒤집을 수 없어요');
   if (sc.otNow) notes.push(`${G.ot.why === 'both' ? '둘 다 같은 라운드에 목표를 넘어서' : G.ot.why === 'tie' ? '동점이라' : `${G.rounds}라운드가 끝났는데 둘 다 ${fmt(G.target * RULES.WIN_LINE)}점 미만이라`} 연장전! 점수를 0으로 초기화하고 먼저 ${fmt(RULES.OT_GOAL)}점을 따면 이겨요`);
   const btn = G.phase === 'end' ? '결과 보기' : sc.otNow ? '연장전 시작' : '다음 라운드';
