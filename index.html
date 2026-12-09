@@ -379,6 +379,7 @@ const RULES = {
   OT_GOAL: 1000,        // 연장전: 같은 점수에서 시작, 먼저 1000점 더
   ROUND_OPTIONS: [10, 20, 30],
   TARGETS: { 10: 2500, 20: 5000, 30: 7500 }, // 라운드 제한별 목표 점수. 먼저 넘으면 승리
+  WIN_LINE: 0.8,        // 라운드가 끝났을 때 목표의 80%(2,000·4,000·6,000) 이상인 사람이 있으면 점수 높은 쪽 승리
   ROUNDS_DEFAULT: 10,
   AI_SLOT_LEVEL: 'l4',  // AI 칸 = 고수 수준 추측
   // 클래식 (퀴즈만)
@@ -766,7 +767,8 @@ class NumGame extends BaseGame {
     this._after(res);
     return res;
   }
-  // 목표 점수를 먼저 넘으면 승리. 같은 라운드에 둘 다 넘거나, 라운드가 끝날 때까지 아무도 못 넘으면 연장전
+  // 목표 점수를 먼저 넘으면 승리. 같은 라운드에 둘 다 넘으면 연장전.
+  // 라운드가 끝나면: 목표의 80% 이상인 사람이 있으면 점수 높은 쪽 승리, 동점이거나 둘 다 80% 미만이면 연장전
   _after(res) {
     const P = this.pts, goal = this.ot ? this.ot.goal : this.target;
     const a = P.A >= goal, b = P.B >= goal;
@@ -776,7 +778,12 @@ class NumGame extends BaseGame {
     } else {
       if (a !== b) return this._end(a ? 'A' : 'B');
       if (a && b) return this._startOvertime('both');
-      if (this.round >= this.rounds) return this._startOvertime('none');
+      if (this.round >= this.rounds) {
+        const line = this.target * RULES.WIN_LINE;
+        if (P.A === P.B) return this._startOvertime(Math.max(P.A, P.B) >= line ? 'tie' : 'none');
+        if (Math.max(P.A, P.B) >= line) return this._end(P.A > P.B ? 'A' : 'B');
+        return this._startOvertime('none');
+      }
     }
     this.first = other(this.first);
     this._next();
@@ -989,7 +996,8 @@ function showHelp() {
     `둘 다 틀리면 두 칩이 다음 라운드로 이월돼요(최대 ${fmt(RULES.CARRY_MAX)}점, 넘치면 사라짐). 다음에 혼자 맞히면 이월 칩을 다 받고, 둘 다 맞히면 반씩 받아요.`,
     `1 칸으로 이기면 받는 점수 ${RULES.ONE_MULT}배! 이긴 칸이 내 답이면 보너스 +${RULES.CLOSEST_BONUS}.`,
     `목표 점수를 먼저 넘으면 승리! (10라운드 ${fmt(RULES.TARGETS[10])} · 20라운드 ${fmt(RULES.TARGETS[20])} · 30라운드 ${fmt(RULES.TARGETS[30])}점)`,
-    `정해진 라운드 안에 아무도 못 넘거나, 같은 라운드에 둘 다 넘으면 연장전! 점수를 0으로 초기화하고 먼저 ${fmt(RULES.OT_GOAL)}점을 따면 이겨요.`,
+    `라운드가 끝날 때까지 아무도 목표를 못 넘으면: 목표의 80%(10라운드 ${fmt(RULES.TARGETS[10] * RULES.WIN_LINE)}점) 이상인 사람이 있으면 점수 높은 쪽 승리, 둘 다 80% 미만이거나 동점이면 연장전.`,
+    `같은 라운드에 둘 다 목표를 넘어도 연장전! 연장전은 점수를 0으로 초기화하고 먼저 ${fmt(RULES.OT_GOAL)}점을 따면 이겨요.`,
     '시간 안에 못 걸면 가장 작은 패가 자동으로 1 칸에 걸려요. 점수 100점 = 지갑 1칩.',
   ];
   const quiz = [
@@ -1627,7 +1635,7 @@ function showNumResult(prev) {
     if (r.auto && r.auto[p]) notes.push(`${who(p)}: 시간 안에 못 걸어서 가장 작은 패가 1에 걸렸어요`);
   }
   if (G.cold) notes.push('콜드게임! 남은 라운드를 다 따도 뒤집을 수 없어요');
-  if (sc.otNow) notes.push(`${G.ot.why === 'both' ? '둘 다 같은 라운드에 목표를 넘어서' : `${G.rounds}라운드 안에 아무도 목표(${fmt(G.target)}점)를 못 넘어서`} 연장전! 점수를 0으로 초기화하고 먼저 ${fmt(RULES.OT_GOAL)}점을 따면 이겨요`);
+  if (sc.otNow) notes.push(`${G.ot.why === 'both' ? '둘 다 같은 라운드에 목표를 넘어서' : G.ot.why === 'tie' ? '동점이라' : `${G.rounds}라운드가 끝났는데 둘 다 ${fmt(G.target * RULES.WIN_LINE)}점 미만이라`} 연장전! 점수를 0으로 초기화하고 먼저 ${fmt(RULES.OT_GOAL)}점을 따면 이겨요`);
   const btn = G.phase === 'end' ? '결과 보기' : sc.otNow ? '연장전 시작' : '다음 라운드';
   const noOt = sc.otNow || !last.ot;
   app.innerHTML = header('', last.round, prev, noOt) + qText(q) + `
